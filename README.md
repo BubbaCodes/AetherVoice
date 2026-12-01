@@ -24,7 +24,7 @@ testing is still needed.
   remain in memory only, limited to 50, and can be cleared.
 - Speak a message on demand or automatically using an installed Windows voice.
   English speech can expand a small set of common gaming abbreviations.
-- Translate a selected message or opt into automatic translation, using either
+- Translate a selected message or use automatic translation, using either
   LibreTranslate or an OpenAI-compatible chat-completions API.
   Choose English, Japanese, French, German, Spanish, Chinese, or Portuguese as
   the target language. Your translation provider must support that language.
@@ -60,6 +60,9 @@ leaving its **Capture** enabled to keep Say available for translation. Manual
 **Speak** on a recent message works regardless of its channel's Speak setting.
 New channels are not captured by default. Existing Say, incoming-tell, and
 party settings retain their previous behavior after upgrading.
+**Include sender name in chat speech** is on by default for both automatic and
+manual chat speech; turn it off to hear only the message. It does not change
+NPC dialogue or send the sender name separately to translation or AI services.
 
 Enable **Speak NPC dialogue (including cutscenes)** to read text from the
 standard NPC dialogue window, independently of player-chat capture and the
@@ -78,8 +81,10 @@ the latest visible line waits while AI speech preparation finishes or cancels.
 
 ## Privacy and setup
 
-Chat capture, automatic speech, automatic translation, AI features, and remote
-service access are disabled by default. API requests send message text to the
+For new installations, automatic Windows speech and LibreTranslate translation
+are enabled by default, but no chat channels are captured until selected.
+Existing saved speech and translation settings remain unchanged. AI features and remote service
+access are disabled by default. API requests send message text to the
 configured server. The plugin does not include sender names separately, but
 messages themselves may contain names or other private information. Check the
 service's privacy policy and pricing before enabling it, especially for tells.
@@ -114,7 +119,7 @@ URLs cannot contain credentials, query strings, or fragments.
    remote AI service** only after reviewing the privacy implications.
 5. To translate using the model, enable **Use AI for translation instead of
    LibreTranslate**, choose **Translate to language**, and click **Translate** on a
-   captured message. Optionally enable automatic translation. Each captured
+   captured message. Automatic translation can also be enabled. Each captured
    message sent for automatic translation may incur a separate charge.
 6. To use AI for speech preparation, enable **Use AI to prepare speech text**,
    choose a **Preferred spoken language**, and click **Speak** on a captured
@@ -135,7 +140,9 @@ server and enter its full `/translate` endpoint (default
 `http://127.0.0.1:5000/translate`). Install the language models on that server.
 For a remote service, use HTTPS, enter its API key if required, and enable
 **Allow sending chat to a remote translation service**. Select a language and
-click **Translate**, or opt into automatic translation.
+click **Translate**, or use automatic translation. For new installations,
+automatic translation is on by default and starts for any channel you enable.
+Turn it off if you do not want captured messages sent to the server.
 
 ### Gaming lexicon
 

@@ -12,6 +12,8 @@
     <EmbeddedResource Include="..\GamingLexicon.txt" LogicalName="AetherVoice.GamingLexicon.txt" />
     <Compile Include="..\VoiceOptions.cs" Link="VoiceOptions.cs" />
     <Compile Include="..\NpcDialogueTracker.cs" Link="NpcDialogueTracker.cs" />
+    <Compile Include="..\SpeechText.cs" Link="SpeechText.cs" />
+    <Compile Include="..\Configuration.cs" Link="Configuration.cs" />
     <Compile Include="..\EndpointPolicy.cs" Link="EndpointPolicy.cs" />
     <Compile Include="..\AiService.cs" Link="AiService.cs" />
     <Compile Include="..\ChatChannels.cs" Link="ChatChannels.cs" />

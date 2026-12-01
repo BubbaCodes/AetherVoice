@@ -89,6 +89,7 @@ internal sealed class MainWindow : Window, IDisposable
     private Task<string>? pendingSpeech;
     private CancellationTokenSource? speechCancellation;
     private bool pendingNpcSpeech;
+    private string? pendingSpeechSender;
     private bool activeNpcSpeech;
     private ChatRecord? translating;
     private string apiKey = string.Empty;
@@ -116,7 +117,7 @@ internal sealed class MainWindow : Window, IDisposable
         if (records.Count > 50)
             records.RemoveAt(records.Count - 1);
         if (ChatChannels.ShouldSpeak(capture, config.AutoSpeak, speak))
-            Speak(text);
+            Speak(text, sender: sender);
         if (config.AutoTranslate)
             StartTranslation(record);
     }
@@ -140,8 +141,10 @@ internal sealed class MainWindow : Window, IDisposable
 
     public override void Draw()
     {
-        ImGui.TextWrapped("Capture controls recent messages and automatic translation. Speech also requires capture and the master speech toggle. Messages stay in memory only.");
+        ImGui.TextWrapped("Capture controls recent messages and automatic translation. Speech also requires capture and the master speech toggle. Recent-message history is kept in memory.");
         Checkbox("Speak captured messages", config.AutoSpeak, v => config.AutoSpeak = v);
+        Checkbox("Include sender name in chat speech", config.IncludeSenderName, v => config.IncludeSenderName = v);
+        ImGui.TextWrapped("Automatic translation sends captured messages to the configured service; a local service may forward them.");
         if (ImGui.CollapsingHeader("Chat channels"))
         {
             ChannelRow("Say", config.CaptureSay, v => config.CaptureSay = v, config.SpeakSay, v => config.SpeakSay = v);
@@ -223,7 +226,7 @@ internal sealed class MainWindow : Window, IDisposable
         ImGui.InputText("LibreTranslate API key (not saved)", ref apiKey, 512, ImGuiInputTextFlags.Password);
         Checkbox("Allow sending chat to a remote translation service", config.AllowRemoteTranslation,
             v => config.AllowRemoteTranslation = v);
-        ImGui.TextWrapped("Translation sends message text to the configured endpoint. Local endpoints stay on this computer; remote services may store text or charge fees.");
+        ImGui.TextWrapped("Translation sends message text to the configured endpoint. Local services may forward it; remote services may store text or charge fees.");
         Checkbox("Automatically translate captured messages", config.AutoTranslate, v => config.AutoTranslate = v);
         if (ImGui.Button("Clear recent messages"))
             records.Clear();
@@ -248,7 +251,7 @@ internal sealed class MainWindow : Window, IDisposable
                 if (!string.IsNullOrEmpty(record.Translation))
                     ImGui.TextWrapped($"Translation: {record.Translation}");
                 if (ImGui.Button("Speak"))
-                    Speak(record.Text);
+                    Speak(record.Text, sender: record.Sender);
                 ImGui.SameLine();
                 if (ImGui.Button("Translate"))
                     StartTranslation(record);
@@ -396,11 +399,11 @@ internal sealed class MainWindow : Window, IDisposable
         activeNpcSpeech = false;
     }
 
-    private void Speak(string text, bool npc = false)
+    private void Speak(string text, bool npc = false, string? sender = null)
     {
         if (!config.UseAiSpeechPreparation)
         {
-            PlaySpeech(text, npc);
+            PlaySpeech(text, npc, sender);
             return;
         }
         if (pendingSpeech != null)
@@ -418,12 +421,13 @@ internal sealed class MainWindow : Window, IDisposable
         }
         speechCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
         pendingNpcSpeech = npc;
+        pendingSpeechSender = sender;
         pendingSpeech = ai.PrepareSpeechAsync(config.AiEndpoint, config.AllowRemoteAi, config.AiModel,
             aiApiKey, text, speechCancellation.Token);
         speechStatus = "Preparing speech with AI...";
     }
 
-    private void PlaySpeech(string text, bool npc)
+    private void PlaySpeech(string text, bool npc, string? sender)
     {
         try
         {
@@ -437,8 +441,9 @@ internal sealed class MainWindow : Window, IDisposable
             }
             speech.SpeakAsyncCancelAll();
             speech.SelectVoice(voice.Name);
-            speech.SpeakAsync(config.ExpandGamingTerms && config.SpeechLanguage == "en"
-                ? GamingLexicon.ForSpeech(text) : text);
+            var spokenText = config.ExpandGamingTerms && config.SpeechLanguage == "en"
+                ? GamingLexicon.ForSpeech(text) : text;
+            speech.SpeakAsync(SpeechText.ForChat(spokenText, npc ? null : sender, config.IncludeSenderName));
             activeNpcSpeech = npc;
             speechStatus = string.Empty;
         }
@@ -511,7 +516,7 @@ internal sealed class MainWindow : Window, IDisposable
         {
             var result = pendingSpeech.GetAwaiter().GetResult();
             if (speechCancellation?.IsCancellationRequested != true)
-                PlaySpeech(result, pendingNpcSpeech);
+                PlaySpeech(result, pendingNpcSpeech, pendingSpeechSender);
         }
         catch (TaskCanceledException) when (speechCancellation?.IsCancellationRequested == true)
         {
@@ -527,6 +532,7 @@ internal sealed class MainWindow : Window, IDisposable
         {
             pendingSpeech = null;
             pendingNpcSpeech = false;
+            pendingSpeechSender = null;
             speechCancellation?.Dispose();
             speechCancellation = null;
             var queuedNpcLine = npcDialogue.TakeQueued();

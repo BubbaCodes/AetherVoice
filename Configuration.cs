@@ -31,9 +31,10 @@ public sealed class Configuration : IPluginConfiguration
     public bool SpeakCrossWorldLinkshell { get; set; } = true;
     public bool SpeakNoviceNetwork { get; set; } = true;
     public bool SpeakPvpTeam { get; set; } = true;
-    public bool AutoSpeak { get; set; }
+    public bool AutoSpeak { get; set; } = true;
+    public bool IncludeSenderName { get; set; } = true;
     public bool SpeakNpcDialogue { get; set; }
-    public bool AutoTranslate { get; set; }
+    public bool AutoTranslate { get; set; } = true;
     public bool AllowRemoteTranslation { get; set; }
     public string TranslationEndpoint { get; set; } = "http://127.0.0.1:5000/translate";
     public string TargetLanguage { get; set; } = "en";
