@@ -5,7 +5,7 @@
     "Description": "Read selected chat aloud and translate messages with a configured service.",
     "Punchline": "Local chat speech and opt-in translation for Eorzea.",
     "InternalName": "AetherVoice",
-    "AssemblyVersion": "0.1.0.0",
+    "AssemblyVersion": "0.1.1.0",
     "RepoUrl": "https://github.com/BubbaCodes/AetherVoice",
     "IconUrl": "https://raw.githubusercontent.com/BubbaCodes/AetherVoice/main/icon.png",
     "ApplicableVersion": "any",

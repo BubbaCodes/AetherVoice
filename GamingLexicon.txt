@@ -1,0 +1,41 @@
+FFXIV and MMORPG terms. Use context; do not guess when a term is ambiguous.
+Preserve character and place names, numbers, job names, and unfamiliar slang.
+
+AFK: away from keyboard.
+AoE: area of effect, an attack or ability affecting an area.
+BRB: be right back.
+GG: good game.
+GLHF: good luck, have fun.
+PF: Party Finder, a system for recruiting a party.
+DF: Duty Finder, a system for matchmaking into duties.
+LB: Limit Break, a shared party ability.
+GCD: global cooldown; oGCD: off-global cooldown.
+DoT: damage over time; HoT: healing over time.
+MT: main tank; OT: off tank.
+DPS: a damage-dealing role or damage per second, depending on context.
+Healer: a role that restores health and supports the party.
+Tank: a role that holds enemy attention and mitigates damage.
+Aggro or enmity: enemy attention toward a player.
+Mit or mitigation: abilities that reduce incoming damage.
+Rez or raise: resurrect a defeated player.
+Wipe: the party is defeated and must restart an encounter.
+Prog: practice or progression through an encounter.
+Pull: engaging enemies or a boss attempt; context determines the meaning.
+Mechanic: an encounter action or pattern players must handle.
+Stack: group together for a mechanic; spread: move apart.
+Tankbuster: an attack that heavily damages the tank.
+Raidwide: damage or an effect affecting the whole party.
+Telegraph: a visual warning indicating an incoming attack.
+Safe spot: a location that avoids an encounter mechanic.
+Duty: an instance such as a dungeon, trial, or raid.
+Dungeon: a multi-encounter duty; trial: a duty usually centered on a boss.
+Raid: a structured group encounter or series of encounters.
+Savage, Ultimate, and Extreme: named high-difficulty categories of content.
+MSQ: Main Scenario Quest; WoL: Warrior of Light.
+FC: Free Company; LS: linkshell; CWLS: cross-world linkshell.
+Glam or glamour: changing an item's appearance.
+BiS: best in slot, an optimized equipment choice for a particular purpose.
+Alt: an alternate character; main: a primary character or job.
+Cooldown: the wait before an ability can be used again.
+Buff: a beneficial effect; debuff: a detrimental effect.
+Mob: a non-player enemy; boss: a major encounter enemy.

@@ -14,6 +14,8 @@ using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using Dalamud.Utility;
+using FFXIVClientStructs.FFXIV.Client.UI;
 
 namespace AetherVoice;
 
@@ -23,6 +25,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static ICommandManager Commands { get; private set; } = null!;
     [PluginService] internal static IChatGui Chat { get; private set; } = null!;
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
     private readonly WindowSystem windows = new("AetherVoice");
@@ -44,7 +47,11 @@ public sealed class Plugin : IDalamudPlugin
         Interface.UiBuilder.OpenConfigUi += window.Toggle;
     }
 
-    private void OnUpdate(IFramework framework) => window.UpdateRequests();
+    private void OnUpdate(IFramework framework)
+    {
+        window.UpdateNpcDialogue();
+        window.UpdateRequests();
+    }
 
     private void OnChatMessage(IHandleableChatMessage message)
     {
@@ -67,17 +74,22 @@ public sealed class Plugin : IDalamudPlugin
 
 internal sealed class MainWindow : Window, IDisposable
 {
-    private static readonly string[] LanguageNames = ["English", "Japanese", "French", "German", "Spanish"];
-    private static readonly string[] LanguageCodes = ["en", "ja", "fr", "de", "es"];
+    private static readonly string[] LanguageNames = ["English", "Japanese", "French", "German", "Spanish", "Chinese", "Portuguese"];
+    private static readonly string[] LanguageCodes = ["en", "ja", "fr", "de", "es", "zh", "pt"];
     private readonly Configuration config;
     private readonly List<ChatRecord> records = [];
     private readonly TranslationService translator = new();
     private readonly AiService ai = new();
     private readonly CancellationTokenSource cancellation = new();
+    private readonly NpcDialogueTracker npcDialogue = new();
     private SpeechSynthesizer? speech;
+    private VoiceOption[] voices = [];
+    private bool voicesLoaded;
     private Task<string>? pendingTranslation;
     private Task<string>? pendingSpeech;
     private CancellationTokenSource? speechCancellation;
+    private bool pendingNpcSpeech;
+    private bool activeNpcSpeech;
     private ChatRecord? translating;
     private string apiKey = string.Empty;
     private string aiApiKey = string.Empty;
@@ -93,41 +105,94 @@ internal sealed class MainWindow : Window, IDisposable
 
     public void Receive(XivChatType type, string sender, string text)
     {
-        if (string.IsNullOrWhiteSpace(text) || !Captures(type))
+        var channel = ChatChannels.FromType(type);
+        if (string.IsNullOrWhiteSpace(text) || channel == null)
+            return;
+        var (capture, speak) = ChannelSettings(channel.Value);
+        if (!capture)
             return;
         var record = new ChatRecord(sender, text);
         records.Insert(0, record);
         if (records.Count > 50)
             records.RemoveAt(records.Count - 1);
-        if (config.AutoSpeak)
+        if (ChatChannels.ShouldSpeak(capture, config.AutoSpeak, speak))
             Speak(text);
         if (config.AutoTranslate)
             StartTranslation(record);
     }
 
-    private bool Captures(XivChatType type) => type switch
+    private (bool Capture, bool Speak) ChannelSettings(ChatChannel channel) => channel switch
     {
-        XivChatType.Party or XivChatType.CrossParty => config.CaptureParty,
-        XivChatType.Say => config.CaptureSay,
-        XivChatType.TellIncoming => config.CaptureTell,
-        _ => false,
+        ChatChannel.Say => (config.CaptureSay, config.SpeakSay),
+        ChatChannel.Shout => (config.CaptureShout, config.SpeakShout),
+        ChatChannel.Yell => (config.CaptureYell, config.SpeakYell),
+        ChatChannel.IncomingTell => (config.CaptureTell, config.SpeakTell),
+        ChatChannel.OutgoingTell => (config.CaptureOutgoingTell, config.SpeakOutgoingTell),
+        ChatChannel.Party => (config.CaptureParty, config.SpeakParty),
+        ChatChannel.Alliance => (config.CaptureAlliance, config.SpeakAlliance),
+        ChatChannel.FreeCompany => (config.CaptureFreeCompany, config.SpeakFreeCompany),
+        ChatChannel.Linkshell => (config.CaptureLinkshell, config.SpeakLinkshell),
+        ChatChannel.CrossWorldLinkshell => (config.CaptureCrossWorldLinkshell, config.SpeakCrossWorldLinkshell),
+        ChatChannel.NoviceNetwork => (config.CaptureNoviceNetwork, config.SpeakNoviceNetwork),
+        ChatChannel.PvpTeam => (config.CapturePvpTeam, config.SpeakPvpTeam),
+        _ => throw new ArgumentOutOfRangeException(nameof(channel)),
     };
 
     public override void Draw()
     {
-        ImGui.TextWrapped("Chat capture and speech are off by default. Messages are kept only in memory.");
-        Checkbox("Capture party and cross-world party", config.CaptureParty, v => config.CaptureParty = v);
-        Checkbox("Capture say", config.CaptureSay, v => config.CaptureSay = v);
-        Checkbox("Capture incoming tells", config.CaptureTell, v => config.CaptureTell = v);
+        ImGui.TextWrapped("Capture controls recent messages and automatic translation. Speech also requires capture and the master speech toggle. Messages stay in memory only.");
         Checkbox("Speak captured messages", config.AutoSpeak, v => config.AutoSpeak = v);
+        if (ImGui.CollapsingHeader("Chat channels"))
+        {
+            ChannelRow("Say", config.CaptureSay, v => config.CaptureSay = v, config.SpeakSay, v => config.SpeakSay = v);
+            ChannelRow("Shout", config.CaptureShout, v => config.CaptureShout = v, config.SpeakShout, v => config.SpeakShout = v);
+            ChannelRow("Yell", config.CaptureYell, v => config.CaptureYell = v, config.SpeakYell, v => config.SpeakYell = v);
+            ChannelRow("Incoming tell", config.CaptureTell, v => config.CaptureTell = v, config.SpeakTell, v => config.SpeakTell = v);
+            ChannelRow("Outgoing tell", config.CaptureOutgoingTell, v => config.CaptureOutgoingTell = v, config.SpeakOutgoingTell, v => config.SpeakOutgoingTell = v);
+            ChannelRow("Party / cross-world party", config.CaptureParty, v => config.CaptureParty = v, config.SpeakParty, v => config.SpeakParty = v);
+            ChannelRow("Alliance", config.CaptureAlliance, v => config.CaptureAlliance = v, config.SpeakAlliance, v => config.SpeakAlliance = v);
+            ChannelRow("Free company", config.CaptureFreeCompany, v => config.CaptureFreeCompany = v, config.SpeakFreeCompany, v => config.SpeakFreeCompany = v);
+            ChannelRow("Linkshells", config.CaptureLinkshell, v => config.CaptureLinkshell = v, config.SpeakLinkshell, v => config.SpeakLinkshell = v);
+            ChannelRow("Cross-world linkshells", config.CaptureCrossWorldLinkshell, v => config.CaptureCrossWorldLinkshell = v, config.SpeakCrossWorldLinkshell, v => config.SpeakCrossWorldLinkshell = v);
+            ChannelRow("Novice network", config.CaptureNoviceNetwork, v => config.CaptureNoviceNetwork = v, config.SpeakNoviceNetwork, v => config.SpeakNoviceNetwork = v);
+            ChannelRow("PvP team", config.CapturePvpTeam, v => config.CapturePvpTeam = v, config.SpeakPvpTeam, v => config.SpeakPvpTeam = v);
+        }
+        Checkbox("Speak NPC dialogue (including cutscenes)", config.SpeakNpcDialogue, v =>
+        {
+            config.SpeakNpcDialogue = v;
+            if (!v)
+                StopNpcSpeech();
+        });
+        ImGui.TextWrapped("Reads the NPC dialogue window when enabled. It cannot detect voice acting and may speak over voiced lines.");
         Checkbox("Expand common gaming abbreviations for English speech", config.ExpandGamingTerms, v => config.ExpandGamingTerms = v);
+        if (!voicesLoaded)
+            RefreshVoices();
+        if (ImGui.Button("Refresh installed voices"))
+            RefreshVoices();
+        ImGui.TextWrapped("Voices and gender choices depend on installed Windows speech voices.");
+        ImGui.Separator();
+        ImGui.TextUnformatted("Preferred spoken language");
         var speechLanguage = Array.IndexOf(LanguageCodes, config.SpeechLanguage);
-        if (ImGui.Combo("Speech language", ref speechLanguage, LanguageNames, LanguageNames.Length))
+        if (ImGui.Combo("Preferred spoken language", ref speechLanguage, LanguageNames, LanguageNames.Length))
         {
             config.SpeechLanguage = LanguageCodes[speechLanguage];
+            config.SpeechVoice = string.Empty;
             config.Save();
         }
-        ImGui.TextWrapped("Speech uses installed Windows voices. Install a matching voice in Windows if needed.");
+        VoiceSelector("Preferred", config.SpeechLanguage, config.SpeechVoiceGender, config.SpeechVoice,
+            (gender, voice) => { config.SpeechVoiceGender = gender; config.SpeechVoice = voice; });
+        ImGui.Separator();
+        ImGui.TextUnformatted("Translate to language");
+        var target = Array.IndexOf(LanguageCodes, config.TargetLanguage);
+        if (ImGui.Combo("Translate to language", ref target, LanguageNames, LanguageNames.Length))
+        {
+            config.TargetLanguage = LanguageCodes[target];
+            config.TargetVoice = string.Empty;
+            config.Save();
+        }
+        VoiceSelector("Translation", config.TargetLanguage, config.TargetVoiceGender, config.TargetVoice,
+            (gender, voice) => { config.TargetVoiceGender = gender; config.TargetVoice = voice; });
+        ImGui.TextWrapped("Translation voice is used for preview; translations are currently displayed as text.");
         ImGui.Separator();
         ImGui.TextUnformatted("Optional OpenAI-compatible AI");
         var aiEndpoint = config.AiEndpoint;
@@ -160,12 +225,6 @@ internal sealed class MainWindow : Window, IDisposable
             v => config.AllowRemoteTranslation = v);
         ImGui.TextWrapped("Translation sends message text to the configured endpoint. Local endpoints stay on this computer; remote services may store text or charge fees.");
         Checkbox("Automatically translate captured messages", config.AutoTranslate, v => config.AutoTranslate = v);
-        var target = Array.IndexOf(LanguageCodes, config.TargetLanguage);
-        if (ImGui.Combo("Translate to", ref target, LanguageNames, LanguageNames.Length))
-        {
-            config.TargetLanguage = LanguageCodes[target];
-            config.Save();
-        }
         if (ImGui.Button("Clear recent messages"))
             records.Clear();
         ImGui.SameLine();
@@ -180,7 +239,7 @@ internal sealed class MainWindow : Window, IDisposable
         if (!string.IsNullOrEmpty(speechStatus))
             ImGui.TextWrapped(speechStatus);
         ImGui.Separator();
-        if (ImGui.BeginChild("messages", Vector2.Zero, true))
+        if (ImGui.BeginChild("messages", new Vector2(0, 220), true))
         {
             foreach (var record in records)
             {
@@ -209,40 +268,178 @@ internal sealed class MainWindow : Window, IDisposable
         }
     }
 
-    private void Speak(string text)
+    private void ChannelRow(string name, bool capture, Action<bool> updateCapture, bool speak, Action<bool> updateSpeak)
+    {
+        ImGui.PushID(name);
+        Checkbox("Capture", capture, updateCapture);
+        ImGui.SameLine();
+        Checkbox("Speak", speak, updateSpeak);
+        ImGui.SameLine();
+        ImGui.TextUnformatted(name);
+        ImGui.PopID();
+    }
+
+    private void RefreshVoices()
+    {
+        voicesLoaded = true;
+        try
+        {
+            speech ??= new SpeechSynthesizer();
+            voices = speech.GetInstalledVoices().Where(v => v.Enabled)
+                .Select(v => new VoiceOption(v.VoiceInfo.Name,
+                    v.VoiceInfo.Culture.TwoLetterISOLanguageName, v.VoiceInfo.Gender.ToString()))
+                .ToArray();
+            speechStatus = voices.Length == 0 ? "No enabled Windows speech voices were found." : string.Empty;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or
+                                   PlatformNotSupportedException or System.Runtime.InteropServices.COMException)
+        {
+            Plugin.Log.Error(ex, "Unable to enumerate Windows speech voices");
+            voices = [];
+            speechStatus = $"Unable to list Windows voices: {ex.Message}";
+        }
+    }
+
+    private void VoiceSelector(string label, string language, string gender, string name, Action<string, string> update)
+    {
+        ImGui.PushID(label);
+        var genderIndex = Array.IndexOf(VoiceOptions.Genders, gender);
+        if (ImGui.Combo("Voice gender", ref genderIndex, VoiceOptions.Genders, VoiceOptions.Genders.Length))
+        {
+            gender = VoiceOptions.Genders[genderIndex];
+            name = string.Empty;
+            update(gender, name);
+            config.Save();
+        }
+        var matches = VoiceOptions.Matching(voices, language, gender);
+        var names = new string[matches.Length + 1];
+        names[0] = "Automatic";
+        for (var i = 0; i < matches.Length; i++)
+            names[i + 1] = $"{matches[i].Name} ({matches[i].Gender})";
+        var voiceIndex = string.IsNullOrEmpty(name) ? 0 : Array.FindIndex(matches, v => v.Name == name) + 1;
+        if (!string.IsNullOrEmpty(name) && voiceIndex == 0)
+            voiceIndex = -1;
+        if (ImGui.Combo("Voice", ref voiceIndex, names, names.Length))
+        {
+            name = voiceIndex == 0 ? string.Empty : matches[voiceIndex - 1].Name;
+            update(gender, name);
+            config.Save();
+        }
+        if (VoiceOptions.Resolve(voices, language, gender, name) == null)
+            ImGui.TextWrapped(string.IsNullOrEmpty(name)
+                ? "No matching voice is available. Install a voice or change the selection."
+                : $"Selected voice '{name}' is unavailable. Refresh voices or choose another.");
+        if (ImGui.Button("Listen to both voices"))
+            PreviewVoices();
+        ImGui.PopID();
+    }
+
+    private void PreviewVoices()
+    {
+        try
+        {
+            var preferred = VoiceOptions.Resolve(voices, config.SpeechLanguage, config.SpeechVoiceGender, config.SpeechVoice);
+            var target = VoiceOptions.Resolve(voices, config.TargetLanguage, config.TargetVoiceGender, config.TargetVoice);
+            if (preferred == null || target == null || speech == null)
+            {
+                speechStatus = "Install or select available voices for both languages before previewing.";
+                return;
+            }
+            var prompt = new PromptBuilder();
+            prompt.StartVoice(preferred.Name);
+            prompt.AppendText(VoiceOptions.Preview(config.SpeechLanguage));
+            prompt.EndVoice();
+            prompt.StartVoice(target.Name);
+            prompt.AppendText(VoiceOptions.Preview(config.TargetLanguage));
+            prompt.EndVoice();
+            speechCancellation?.Cancel();
+            speech.SpeakAsyncCancelAll();
+            speech.SpeakAsync(prompt);
+            activeNpcSpeech = false;
+            speechStatus = "Playing preferred-language and translation-language previews.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or
+                                   PlatformNotSupportedException or System.Runtime.InteropServices.COMException)
+        {
+            Plugin.Log.Error(ex, "Unable to preview Windows voices");
+            speechStatus = $"Voice preview failed: {ex.Message}";
+        }
+    }
+
+    public unsafe void UpdateNpcDialogue()
+    {
+        if (!config.SpeakNpcDialogue)
+        {
+            npcDialogue.Reset();
+            return;
+        }
+        var addon = (AddonTalk*)(nint)Plugin.GameGui.GetAddonByName("Talk", 1);
+        if (addon == null || !addon->AtkUnitBase.IsVisible ||
+            addon->AtkTextNode220 == null || addon->AtkTextNode228 == null)
+        {
+            npcDialogue.Reset();
+            return;
+        }
+        var speaker = addon->AtkTextNode220->NodeText.AsDalamudSeString().TextValue;
+        var text = addon->AtkTextNode228->NodeText.AsDalamudSeString().TextValue;
+        if (npcDialogue.TryRead(speaker, text, out var line))
+            Speak(line, true);
+    }
+
+    private void StopNpcSpeech()
+    {
+        npcDialogue.Reset();
+        if (pendingNpcSpeech)
+            speechCancellation?.Cancel();
+        if (activeNpcSpeech)
+            speech?.SpeakAsyncCancelAll();
+        activeNpcSpeech = false;
+    }
+
+    private void Speak(string text, bool npc = false)
     {
         if (!config.UseAiSpeechPreparation)
         {
-            PlaySpeech(text);
+            PlaySpeech(text, npc);
             return;
         }
         if (pendingSpeech != null)
         {
+            if (npc)
+            {
+                npcDialogue.Queue(text);
+                if (pendingNpcSpeech)
+                    speechCancellation?.Cancel();
+                speechStatus = "Waiting to prepare the latest NPC dialogue.";
+                return;
+            }
             speechStatus = "AI speech preparation is busy; this message was not queued.";
             return;
         }
         speechCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
+        pendingNpcSpeech = npc;
         pendingSpeech = ai.PrepareSpeechAsync(config.AiEndpoint, config.AllowRemoteAi, config.AiModel,
             aiApiKey, text, speechCancellation.Token);
         speechStatus = "Preparing speech with AI...";
     }
 
-    private void PlaySpeech(string text)
+    private void PlaySpeech(string text, bool npc)
     {
         try
         {
-            speech ??= new SpeechSynthesizer();
-            var voice = speech.GetInstalledVoices()
-                .FirstOrDefault(v => v.Enabled && v.VoiceInfo.Culture.TwoLetterISOLanguageName == config.SpeechLanguage);
-            if (voice == null)
+            if (!voicesLoaded)
+                RefreshVoices();
+            var voice = VoiceOptions.Resolve(voices, config.SpeechLanguage, config.SpeechVoiceGender, config.SpeechVoice);
+            if (voice == null || speech == null)
             {
-                speechStatus = $"No installed Windows voice for '{config.SpeechLanguage}'.";
+                speechStatus = $"No matching Windows voice for '{config.SpeechLanguage}'.";
                 return;
             }
             speech.SpeakAsyncCancelAll();
-            speech.SelectVoice(voice.VoiceInfo.Name);
+            speech.SelectVoice(voice.Name);
             speech.SpeakAsync(config.ExpandGamingTerms && config.SpeechLanguage == "en"
                 ? GamingLexicon.ForSpeech(text) : text);
+            activeNpcSpeech = npc;
             speechStatus = string.Empty;
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or
@@ -314,7 +511,7 @@ internal sealed class MainWindow : Window, IDisposable
         {
             var result = pendingSpeech.GetAwaiter().GetResult();
             if (speechCancellation?.IsCancellationRequested != true)
-                PlaySpeech(result);
+                PlaySpeech(result, pendingNpcSpeech);
         }
         catch (TaskCanceledException) when (speechCancellation?.IsCancellationRequested == true)
         {
@@ -329,8 +526,12 @@ internal sealed class MainWindow : Window, IDisposable
         finally
         {
             pendingSpeech = null;
+            pendingNpcSpeech = false;
             speechCancellation?.Dispose();
             speechCancellation = null;
+            var queuedNpcLine = npcDialogue.TakeQueued();
+            if (config.SpeakNpcDialogue && queuedNpcLine != null)
+                Speak(queuedNpcLine, true);
         }
     }
 

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <IsPackable>false</IsPackable>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -9,8 +9,13 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
     <Compile Include="..\GamingLexicon.cs" Link="GamingLexicon.cs" />
+    <EmbeddedResource Include="..\GamingLexicon.txt" LogicalName="AetherVoice.GamingLexicon.txt" />
+    <Compile Include="..\VoiceOptions.cs" Link="VoiceOptions.cs" />
+    <Compile Include="..\NpcDialogueTracker.cs" Link="NpcDialogueTracker.cs" />
     <Compile Include="..\EndpointPolicy.cs" Link="EndpointPolicy.cs" />
     <Compile Include="..\AiService.cs" Link="AiService.cs" />
+    <Compile Include="..\ChatChannels.cs" Link="ChatChannels.cs" />
     <Compile Include="..\TranslationService.cs" Link="TranslationService.cs" />
+    <Reference Include="Dalamud" HintPath="$(APPDATA)\XIVLauncher\addon\Hooks\dev\Dalamud.dll" />
   </ItemGroup>
 </Project>

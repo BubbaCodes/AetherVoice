@@ -17,21 +17,64 @@ testing is still needed.
 
 ## Features
 
-- Opt in to capture party, say, or incoming tell messages. Recent messages
+- Independently capture and enable speech for Say, Shout, Yell, incoming and
+  outgoing tells, party, alliance, free company, linkshells, cross-world
+  linkshells, Novice Network, and PvP team chat. Party includes cross-world
+  party; each linkshell setting covers all eight slots. Recent captured messages
   remain in memory only, limited to 50, and can be cleared.
 - Speak a message on demand or automatically using an installed Windows voice.
   English speech can expand a small set of common gaming abbreviations.
 - Translate a selected message or opt into automatic translation, using either
   LibreTranslate or an OpenAI-compatible chat-completions API.
-  Choose English, Japanese, French, German, or Spanish as the target language.
+  Choose English, Japanese, French, German, Spanish, Chinese, or Portuguese as
+  the target language. Your translation provider must support that language.
 - Optionally use an AI model to prepare chat text for Windows speech. AI
   prepares text; it does not generate audio or automatically speak translations.
 
-Install the corresponding Windows speech voice for the desired speech language.
+### Languages and voices
+
+Choose **Preferred spoken language** for chat speech and **Translate to
+language** for translation results. Each section offers a gender filter and a
+choice of installed Windows voices; **Automatic** picks the first available
+matching voice. Availability depends on the voices installed in Windows, so
+some languages or genders may not have a voice. Install a compatible Windows
+voice, then use **Refresh installed voices**. Selecting an unavailable voice
+shows an error rather than silently switching.
+Chinese and Portuguese voices may differ by region; select the installed voice
+that matches your preferred variety. Translation provider support varies.
+
+Use **Listen to both voices** beside either selector to hear “Welcome to
+Eorzea, Warrior of Light” first in your preferred language and then in the
+translation language. The preview uses local Windows voices and requires a
+matching voice for both selections. The translation voice is currently for
+preview only: translation results remain text and are not spoken automatically.
+Chat speech uses the preferred voice, without language detection.
+
+### Chat settings
+
+For each channel, **Capture** controls its inclusion in recent messages and
+automatic translation; **Speak** controls automatic TTS for that channel.
+Both **Capture** and the master **Speak captured messages** setting must also
+be enabled for automatic TTS. For example, turn off **Speak** on Say while
+leaving its **Capture** enabled to keep Say available for translation. Manual
+**Speak** on a recent message works regardless of its channel's Speak setting.
+New channels are not captured by default. Existing Say, incoming-tell, and
+party settings retain their previous behavior after upgrading.
+
+Enable **Speak NPC dialogue (including cutscenes)** to read text from the
+standard NPC dialogue window, independently of player-chat capture and the
+chat speech toggle. Turn it off to stop NPC speech. This is disabled by
+default. The plugin cannot distinguish voiced from unvoiced lines, so it may
+speak over game voice acting. Other dialogue displays, such as battle
+announcements, are not yet supported. Live in-game verification is needed.
+When AI speech preparation is enabled, NPC text is also sent to the configured
+AI service; review the privacy settings before enabling both.
+
 The plugin does not automatically detect the message language for speech.
 Rapid automatic speech interrupts the previous message. One translation and one
-AI speech-preparation request can be in flight at a time; additional requests
-of the same kind are not queued and the window reports this.
+AI speech-preparation request can be in flight at a time. Additional player
+messages are not queued and the window reports this. For NPC dialogue, only
+the latest visible line waits while AI speech preparation finishes or cancels.
 
 ## Privacy and setup
 
@@ -70,11 +113,11 @@ URLs cannot contain credentials, query strings, or fragments.
    can access that supports Chat Completions. Check **Allow sending chat to a
    remote AI service** only after reviewing the privacy implications.
 5. To translate using the model, enable **Use AI for translation instead of
-   LibreTranslate**, choose **Translate to**, and click **Translate** on a
+   LibreTranslate**, choose **Translate to language**, and click **Translate** on a
    captured message. Optionally enable automatic translation. Each captured
    message sent for automatic translation may incur a separate charge.
 6. To use AI for speech preparation, enable **Use AI to prepare speech text**,
-   choose a Windows **Speech language**, and click **Speak** on a captured
+   choose a **Preferred spoken language**, and click **Speak** on a captured
    message or enable automatic speech. Install a matching Windows voice first.
    The model should preserve the original language; select the appropriate
    voice yourself. **Stop speech** cancels pending speech preparation.
@@ -96,7 +139,7 @@ click **Translate**, or opt into automatic translation.
 
 ### Gaming lexicon
 
-Every AI request includes an FFXIV/gaming glossary and instructs the model to
+Every AI request includes the bundled [FFXIV/MMORPG glossary](GamingLexicon.txt) and instructs the model to
 use context and preserve uncertain terms. It covers AoE (area of effect), AFK
 (away from keyboard), BRB (be right back), GG (good game), PF (Party Finder),
 DF (Duty Finder), LB (Limit Break), GCD and oGCD, DoT and HoT, MT and OT, DPS,
@@ -105,14 +148,6 @@ the model is asked not to guess. A separate local pronunciation rule expands
 only BRB, GG, AFK, and AoE for English speech when enabled; it is not applied
 to translations.
 
-Neural audio generation, automatic speech-language detection, editable
+Neural audio generation, automatic speech-language detection, in-game editable
 glossaries, and chat context-menu translation are not yet implemented. Model
 and translation quality depend on the selected provider.
-
-## Build
-
-Install .NET 10 and the Dalamud development environment, then run `dotnet build`.
-Load the generated `bin\Debug\AetherVoice.dll` through Dalamud's dev-plugin
-settings. Live FFXIV testing is still required.
-
-Run the focused checks with `dotnet test AetherVoice.Tests\AetherVoice.Tests.csproj`.
