@@ -1,8 +1,19 @@
 # AetherVoice
 
 A work-in-progress Dalamud API 15 plugin for FFXIV chat speech and translation.
-Use `/aethervoice` to open it. This is an early development build, not a
-published plugin.
+Use `/aethervoice` to open it. This is an early-access plugin; live FFXIV
+testing is still needed.
+
+![AetherVoice plugin icon](icon.png)
+
+## Install in-game
+
+1. In FFXIV with Dalamud, enter `/xlsettings` and open **Experimental**.
+2. Under **Custom Plugin Repositories**, add:
+   `https://raw.githubusercontent.com/BubbaCodes/AetherVoice/main/repo.json`
+3. Click **+**, enable the repository, and click **Save and Close**.
+4. Enter `/xlplugins`, find **AetherVoice**, and click **Install**.
+5. Enter `/aethervoice` to configure the plugin.
 
 ## Features
 
@@ -40,8 +51,8 @@ URLs cannot contain credentials, query strings, or fragments.
 
 ### Set up OpenAI-compatible AI
 
-1. Install/load the development build as described below, start FFXIV with
-   Dalamud, and open `/aethervoice`. Opt in to at least one chat channel.
+1. Install the plugin as described above, start FFXIV with Dalamud, and open
+   `/aethervoice`. Opt in to at least one chat channel.
 2. Choose a provider supporting **non-streaming OpenAI-compatible Chat
    Completions**, and find its exact chat-completions endpoint and model ID.
    The plugin sends `model` and `messages` and expects

@@ -1,0 +1,20 @@
+[
+  {
+    "Author": "BubbaCodes",
+    "Name": "AetherVoice",
+    "Description": "Read selected chat aloud and translate messages with a configured service.",
+    "Punchline": "Local chat speech and opt-in translation for Eorzea.",
+    "InternalName": "AetherVoice",
+    "AssemblyVersion": "0.1.0.0",
+    "RepoUrl": "https://github.com/BubbaCodes/AetherVoice",
+    "IconUrl": "https://raw.githubusercontent.com/BubbaCodes/AetherVoice/main/icon.png",
+    "ApplicableVersion": "any",
+    "Tags": ["accessibility", "tts", "translation"],
+    "DalamudApiLevel": 15,
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "DownloadLinkInstall": "https://github.com/BubbaCodes/AetherVoice/releases/latest/download/AetherVoice.zip",
+    "DownloadLinkTesting": "https://github.com/BubbaCodes/AetherVoice/releases/latest/download/AetherVoice.zip",
+    "DownloadLinkUpdate": "https://github.com/BubbaCodes/AetherVoice/releases/latest/download/AetherVoice.zip"
+  }
+]

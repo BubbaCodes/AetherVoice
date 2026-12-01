@@ -1,0 +1,81 @@
+name: Release AetherVoice
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download Dalamud
+        run: |
+          Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
+          Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
+
+      - name: Validate release version
+        shell: pwsh
+        run: |
+          $tagVersion = $env:GITHUB_REF_NAME -replace '^v', ''
+          [xml]$project = Get-Content '.\AetherVoice.csproj' -Raw
+          if ($tagVersion -ne $project.Project.PropertyGroup.Version) {
+            throw "Release tag version '$tagVersion' does not match the project version."
+          }
+          $repository = @(Get-Content '.\repo.json' -Raw | ConvertFrom-Json)
+          if ($repository.Count -ne 1 -or $repository[0].InternalName -ne 'AetherVoice') {
+            throw 'repo.json must contain exactly one AetherVoice entry.'
+          }
+
+      - name: Test
+        run: dotnet test .\AetherVoice.Tests\AetherVoice.Tests.csproj --configuration Release
+
+      - name: Build plugin
+        run: dotnet build .\AetherVoice.csproj --configuration Release
+
+      - name: Validate package
+        shell: pwsh
+        run: |
+          $packageDirectory = '.\bin\Release\AetherVoice'
+          $manifestPath = Join-Path $packageDirectory 'AetherVoice.json'
+          $packagePath = Join-Path $packageDirectory 'latest.zip'
+          if (-not (Test-Path $manifestPath) -or -not (Test-Path $packagePath)) {
+            throw 'Dalamud manifest or package was not generated.'
+          }
+          $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
+          $repository = @(Get-Content '.\repo.json' -Raw | ConvertFrom-Json)
+          if ($repository[0].AssemblyVersion -ne $manifest.AssemblyVersion -or
+              $repository[0].DalamudApiLevel -ne $manifest.DalamudApiLevel) {
+            throw 'repo.json version or API level does not match the packaged plugin.'
+          }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $packagePath))
+          try {
+            $entries = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+            foreach ($required in @('AetherVoice.dll', 'AetherVoice.json', 'AetherVoice.deps.json', 'System.Speech.dll', 'runtimes/win/lib/net10.0/System.Speech.dll')) {
+              if ($entries -notcontains $required) { throw "Package is missing $required." }
+            }
+          } finally {
+            $archive.Dispose()
+          }
+          Copy-Item $packagePath '.\AetherVoice.zip' -Force
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release create "$tag" .\AetherVoice.zip .\icon.png --title "AetherVoice $tag" --notes "Early-access Dalamud plugin release. In-game verification is still needed."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
