@@ -21,7 +21,8 @@ testing is still needed.
   outgoing tells, party, alliance, free company, linkshells, cross-world
   linkshells, Novice Network, and PvP team chat. Party includes cross-world
   party; each linkshell setting covers all eight slots. Recent captured messages
-  remain in memory only, limited to 50, and can be cleared.
+  remain in memory only. When 50 are stored, or the oldest is over 30 minutes
+  old, the oldest 20 are cleared automatically; they can also be cleared manually.
 - Speak a message on demand or automatically using an installed Windows voice.
   English speech can expand a small set of common gaming abbreviations.
 - Translate a selected message or use automatic translation, using either
@@ -29,7 +30,7 @@ testing is still needed.
   Choose English, Japanese, French, German, Spanish, Chinese, or Portuguese as
   the target language. Your translation provider must support that language.
 - Optionally use an AI model to prepare chat text for Windows speech. AI
-  prepares text; it does not generate audio or automatically speak translations.
+  prepares text; it does not generate audio.
 
 ### Languages and voices
 
@@ -46,8 +47,10 @@ that matches your preferred variety. Translation provider support varies.
 Use **Listen to both voices** beside either selector to hear “Welcome to
 Eorzea, Warrior of Light” first in your preferred language and then in the
 translation language. The preview uses local Windows voices and requires a
-matching voice for both selections. The translation voice is currently for
-preview only: translation results remain text and are not spoken automatically.
+matching voice for both selections. With automatic translation on, translations
+of messages that are spoken are also read aloud in the translation voice right
+after the original (skipped if the translation is identical). Manual
+**Translate** clicks stay text-only.
 Chat speech uses the preferred voice, without language detection.
 
 ### Chat settings

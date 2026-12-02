@@ -114,13 +114,21 @@ internal sealed class MainWindow : Window, IDisposable
         if (!capture)
             return;
         var record = new ChatRecord(sender, text);
-        records.Insert(0, record);
-        if (records.Count > 50)
-            records.RemoveAt(records.Count - 1);
-        if (ChatChannels.ShouldSpeak(capture, config.AutoSpeak, speak))
+        AddRecord(record);
+        var speakNow = ChatChannels.ShouldSpeak(capture, config.AutoSpeak, speak);
+        if (speakNow)
             Speak(text, sender: sender);
         if (config.AutoTranslate)
+        {
+            record.SpeakTranslation = speakNow;
             StartTranslation(record);
+        }
+    }
+
+    private void AddRecord(ChatRecord record)
+    {
+        RecordPruning.Prune(records, r => r.Received, DateTime.UtcNow);
+        records.Insert(0, record);
     }
 
     private bool AnyChannelCaptured() => Enum.GetValues<ChatChannel>().Any(c => ChannelSettings(c).Capture);
@@ -202,7 +210,7 @@ internal sealed class MainWindow : Window, IDisposable
         }
         VoiceSelector("Translation", config.TargetLanguage, config.TargetVoiceGender, config.TargetVoice,
             (gender, voice) => { config.TargetVoiceGender = gender; config.TargetVoice = voice; });
-        ImGui.TextWrapped("Translation voice is used for preview; translations are currently displayed as text.");
+        ImGui.TextWrapped("With automatic translation on, translations of spoken messages are also read aloud in the translation voice, after the original. The recent-message list keeps 50 messages and clears the oldest 20 when it is full or its oldest message is over 30 minutes old.");
         ImGui.Separator();
         ImGui.TextUnformatted("Optional OpenAI-compatible AI");
         var aiEndpoint = config.AiEndpoint;
@@ -437,6 +445,35 @@ internal sealed class MainWindow : Window, IDisposable
         speechStatus = "Preparing speech with AI...";
     }
 
+    private void SpeakTranslation(ChatRecord record)
+    {
+        if (string.Equals(record.Translation.Trim(), record.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+            return;
+        try
+        {
+            if (!voicesLoaded)
+                RefreshVoices();
+            var voice = VoiceOptions.Resolve(voices, config.TargetLanguage, config.TargetVoiceGender, config.TargetVoice);
+            if (voice == null || speech == null)
+            {
+                speechStatus = $"No matching Windows voice for translation language '{config.TargetLanguage}'.";
+                return;
+            }
+            // A prompt-level voice keeps the original message's queued speech intact.
+            var prompt = new PromptBuilder();
+            prompt.StartVoice(voice.Name);
+            prompt.AppendText(SpeechText.ForChat(record.Translation, record.Sender, config.IncludeSenderName));
+            prompt.EndVoice();
+            speech.SpeakAsync(prompt);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or
+                                   PlatformNotSupportedException or System.Runtime.InteropServices.COMException)
+        {
+            Plugin.Log.Error(ex, "Unable to speak a translation");
+            speechStatus = $"Translation speech failed: {ex.Message}";
+        }
+    }
+
     private void PlaySpeech(string text, bool npc, string? sender)
     {
         try
@@ -513,10 +550,8 @@ internal sealed class MainWindow : Window, IDisposable
     private void RunChatTest()
     {
         const string sender = "AetherVoice Test";
-        var record = new ChatRecord(sender, "Welcome to Eorzea");
-        records.Insert(0, record);
-        if (records.Count > 50)
-            records.RemoveAt(records.Count - 1);
+        var record = new ChatRecord(sender, "Welcome to Eorzea") { SpeakTranslation = true };
+        AddRecord(record);
         Speak(record.Text, sender: sender);
         StartTranslation(record);
         if (!config.UseAiTranslation && libre.State == InstallState.Installed && !libre.ServerRunning)
@@ -555,6 +590,7 @@ internal sealed class MainWindow : Window, IDisposable
 
     public void UpdateRequests()
     {
+        RecordPruning.Prune(records, r => r.Received, DateTime.UtcNow);
         CompleteTranslation();
         CompleteSpeech();
     }
@@ -567,7 +603,11 @@ internal sealed class MainWindow : Window, IDisposable
         {
             var result = pendingTranslation.GetAwaiter().GetResult();
             if (translating != null)
+            {
                 translating.Translation = result;
+                if (translating.SpeakTranslation)
+                    SpeakTranslation(translating);
+            }
             status = "Translation complete.";
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or NotSupportedException or FormatException or
@@ -635,5 +675,7 @@ internal sealed class MainWindow : Window, IDisposable
         public string Sender { get; } = sender;
         public string Text { get; } = text;
         public string Translation { get; set; } = string.Empty;
+        public bool SpeakTranslation { get; set; }
+        public DateTime Received { get; } = DateTime.UtcNow;
     }
 }
