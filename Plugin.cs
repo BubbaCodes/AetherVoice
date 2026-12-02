@@ -123,6 +123,8 @@ internal sealed class MainWindow : Window, IDisposable
             StartTranslation(record);
     }
 
+    private bool AnyChannelCaptured() => Enum.GetValues<ChatChannel>().Any(c => ChannelSettings(c).Capture);
+
     private (bool Capture, bool Speak) ChannelSettings(ChatChannel channel) => channel switch
     {
         ChatChannel.Say => (config.CaptureSay, config.SpeakSay),
@@ -146,6 +148,8 @@ internal sealed class MainWindow : Window, IDisposable
         ImGui.Separator();
         ImGui.TextWrapped("Capture controls recent messages and automatic translation. Speech also requires capture and the master speech toggle. Recent-message history is kept in memory.");
         Checkbox("Speak captured messages", config.AutoSpeak, v => config.AutoSpeak = v);
+        if (!AnyChannelCaptured())
+            ImGui.TextColored(new Vector4(1f, 0.8f, 0.2f, 1f), "No chat channels are captured, so real chat is ignored. Open \"Chat channels\" below and tick Capture (and Speak) for the channels you want.");
         Checkbox("Include sender name in chat speech", config.IncludeSenderName, v => config.IncludeSenderName = v);
         ImGui.TextWrapped("Automatic translation sends captured messages to the configured service; a local service may forward them.");
         if (ImGui.CollapsingHeader("Chat channels"))
@@ -231,6 +235,9 @@ internal sealed class MainWindow : Window, IDisposable
             v => config.AllowRemoteTranslation = v);
         ImGui.TextWrapped("Translation sends message text to the configured endpoint. Local services may forward it; remote services may store text or charge fees.");
         Checkbox("Automatically translate captured messages", config.AutoTranslate, v => config.AutoTranslate = v);
+        if (ImGui.Button("Test chat log"))
+            RunChatTest();
+        ImGui.SameLine();
         if (ImGui.Button("Clear recent messages"))
             records.Clear();
         ImGui.SameLine();
@@ -501,6 +508,21 @@ internal sealed class MainWindow : Window, IDisposable
         ImGui.SameLine();
         if (ImGui.Button("Source code (GitHub)"))
             Util.OpenLink("https://github.com/LibreTranslate/LibreTranslate");
+    }
+
+    private void RunChatTest()
+    {
+        const string sender = "AetherVoice Test";
+        var record = new ChatRecord(sender, "Welcome to Eorzea");
+        records.Insert(0, record);
+        if (records.Count > 50)
+            records.RemoveAt(records.Count - 1);
+        Speak(record.Text, sender: sender);
+        StartTranslation(record);
+        if (!config.UseAiTranslation && libre.State == InstallState.Installed && !libre.ServerRunning)
+            status = "Test sent, but the local LibreTranslate server is not running. Click Start local server (or use your own endpoint).";
+        else if (!config.AutoSpeak)
+            speechStatus = "Test spoken once; \"Speak captured messages\" is off, so real chat will not be spoken.";
     }
 
     private void StartTranslation(ChatRecord record)

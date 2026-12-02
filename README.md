@@ -79,6 +79,16 @@ AI speech-preparation request can be in flight at a time. Additional player
 messages are not queued and the window reports this. For NPC dialogue, only
 the latest visible line waits while AI speech preparation finishes or cancels.
 
+## Test that it works
+
+Click **Test chat log** in the AetherVoice window. It adds a "Welcome to Eorzea"
+message to the recent-messages list, speaks it with your preferred voice, and
+translates it into your **Translate to language** (shown under the message).
+The test ignores channel settings, so it checks speech and translation only. If
+the test works but real chat is silent, make sure the channel is ticked under
+**Chat channels** (nothing is captured by default). If no translation appears,
+check that LibreTranslate is downloaded and the local server is started.
+
 ## Privacy and setup
 
 For new installations, automatic Windows speech and LibreTranslate translation
