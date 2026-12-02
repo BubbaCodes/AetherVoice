@@ -80,6 +80,7 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly List<ChatRecord> records = [];
     private readonly TranslationService translator = new();
     private readonly AiService ai = new();
+    private readonly LibreTranslateInstaller libre = new(System.IO.Path.Combine(Plugin.Interface.GetPluginConfigDirectory(), "LibreTranslate"));
     private readonly CancellationTokenSource cancellation = new();
     private readonly NpcDialogueTracker npcDialogue = new();
     private SpeechSynthesizer? speech;
@@ -141,6 +142,8 @@ internal sealed class MainWindow : Window, IDisposable
 
     public override void Draw()
     {
+        DrawLibreTranslate();
+        ImGui.Separator();
         ImGui.TextWrapped("Capture controls recent messages and automatic translation. Speech also requires capture and the master speech toggle. Recent-message history is kept in memory.");
         Checkbox("Speak captured messages", config.AutoSpeak, v => config.AutoSpeak = v);
         Checkbox("Include sender name in chat speech", config.IncludeSenderName, v => config.IncludeSenderName = v);
@@ -455,8 +458,58 @@ internal sealed class MainWindow : Window, IDisposable
         }
     }
 
+    private void DrawLibreTranslate()
+    {
+        ImGui.TextUnformatted("LibreTranslate (required for translation)");
+        var green = new Vector4(0.2f, 0.85f, 0.3f, 1f);
+        if (libre.State == InstallState.Installed)
+        {
+            var pos = ImGui.GetCursorScreenPos();
+            var h = ImGui.GetTextLineHeight();
+            var draw = ImGui.GetWindowDrawList();
+            var color = ImGui.ColorConvertFloat4ToU32(green);
+            draw.AddLine(new Vector2(pos.X + 2, pos.Y + h * 0.55f), new Vector2(pos.X + h * 0.4f, pos.Y + h * 0.85f), color, 3f);
+            draw.AddLine(new Vector2(pos.X + h * 0.4f, pos.Y + h * 0.85f), new Vector2(pos.X + h * 0.9f, pos.Y + h * 0.2f), color, 3f);
+            ImGui.Dummy(new Vector2(h, h));
+            ImGui.SameLine();
+            ImGui.TextColored(green, "LibreTranslate downloaded");
+            ImGui.SameLine();
+            if (libre.ServerRunning)
+            {
+                if (ImGui.Button("Stop local server"))
+                    libre.StopServer();
+            }
+            else if (ImGui.Button("Start local server"))
+                libre.StartServer();
+        }
+        else
+        {
+            ImGui.TextWrapped("LibreTranslate is not downloaded. Translation is disabled until it is.");
+            ImGui.BeginDisabled(libre.State == InstallState.Installing);
+            if (ImGui.Button("Download LibreTranslate (required)"))
+                libre.Install();
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            if (ImGui.Button("Re-check"))
+                libre.Check();
+        }
+        if (!string.IsNullOrEmpty(libre.Detail))
+            ImGui.TextWrapped(libre.Detail);
+        ImGui.TextWrapped("LibreTranslate is free, open-source software made by the LibreTranslate project. It is NOT affiliated with, owned by, or endorsed by BubbaCodes or AetherVoice. It is free to use; AetherVoice only downloads it for you, together with a private copy of Python, into its own plugin folder (about 1 GB with language models).");
+        if (ImGui.Button("LibreTranslate website (libretranslate.com)"))
+            Util.OpenLink("https://libretranslate.com");
+        ImGui.SameLine();
+        if (ImGui.Button("Source code (GitHub)"))
+            Util.OpenLink("https://github.com/LibreTranslate/LibreTranslate");
+    }
+
     private void StartTranslation(ChatRecord record)
     {
+        if (!config.UseAiTranslation && libre.State != InstallState.Installed)
+        {
+            status = "Download LibreTranslate (top of this window) to enable translation.";
+            return;
+        }
         if (pendingTranslation != null)
         {
             status = "A translation is already in progress; this message was not queued.";
@@ -548,6 +601,7 @@ internal sealed class MainWindow : Window, IDisposable
         speech?.SpeakAsyncCancelAll();
         speech?.Dispose();
         translator.Dispose();
+        libre.Dispose();
         ai.Dispose();
         speechCancellation?.Dispose();
         cancellation.Dispose();

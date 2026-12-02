@@ -135,9 +135,21 @@ prompt. Review translations before relying on them.
 
 ### Set up LibreTranslate instead
 
-Leave **Use AI for translation instead of LibreTranslate** off. Run a compatible
-server and enter its full `/translate` endpoint (default
-`http://127.0.0.1:5000/translate`). Install the language models on that server.
+LibreTranslate is required for translation unless you use AI translation. Open
+the AetherVoice window and click **Download LibreTranslate (required)**. No
+Python install is needed: AetherVoice downloads a private copy of Python and
+LibreTranslate into its own plugin folder (about 1 GB in total, several
+minutes). When finished, a green checkmark and "LibreTranslate downloaded"
+appear. Then click **Start local server**; the first start downloads the
+language models for the supported languages.
+
+LibreTranslate is free, open-source software by the
+[LibreTranslate project](https://libretranslate.com)
+([source](https://github.com/LibreTranslate/LibreTranslate)). It is **not
+affiliated with or endorsed by BubbaCodes or AetherVoice**.
+
+Leave **Use AI for translation instead of LibreTranslate** off. The default endpoint is
+`http://127.0.0.1:5000/translate`; you may enter another compatible server's full `/translate` endpoint.
 For a remote service, use HTTPS, enter its API key if required, and enable
 **Allow sending chat to a remote translation service**. Select a language and
 click **Translate**, or use automatic translation. For new installations,
