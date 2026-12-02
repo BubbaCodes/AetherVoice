@@ -77,10 +77,12 @@ When AI speech preparation is enabled, NPC text is also sent to the configured
 AI service; review the privacy settings before enabling both.
 
 The plugin does not automatically detect the message language for speech.
-Rapid automatic speech interrupts the previous message. One translation and one
-AI speech-preparation request can be in flight at a time. Additional player
-messages are not queued and the window reports this. For NPC dialogue, only
-the latest visible line waits while AI speech preparation finishes or cancels.
+Spoken messages are queued: each message finishes before the next one starts,
+and translations play after their original. **Stop speech** clears the queue. A
+new NPC dialogue line replaces an older NPC line that has not finished, but
+never interrupts chat. One translation and one AI speech-preparation request
+can be in flight at a time; while AI is preparing, up to 20 further chat
+messages wait in order and extras are skipped (the window reports this).
 
 ## Test that it works
 

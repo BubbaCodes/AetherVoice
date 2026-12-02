@@ -83,6 +83,8 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly LibreTranslateInstaller libre = new(System.IO.Path.Combine(Plugin.Interface.GetPluginConfigDirectory(), "LibreTranslate"));
     private readonly CancellationTokenSource cancellation = new();
     private readonly NpcDialogueTracker npcDialogue = new();
+    private readonly Queue<(string Text, string? Sender)> queuedChat = new();
+    private Prompt? npcPrompt;
     private SpeechSynthesizer? speech;
     private VoiceOption[] voices = [];
     private bool voicesLoaded;
@@ -252,6 +254,7 @@ internal sealed class MainWindow : Window, IDisposable
         if (ImGui.Button("Stop speech"))
         {
             speechCancellation?.Cancel();
+            queuedChat.Clear();
             speech?.SpeakAsyncCancelAll();
             speechStatus = "Speech stopped.";
         }
@@ -434,7 +437,11 @@ internal sealed class MainWindow : Window, IDisposable
                 speechStatus = "Waiting to prepare the latest NPC dialogue.";
                 return;
             }
-            speechStatus = "AI speech preparation is busy; this message was not queued.";
+            speechStatus = "AI speech preparation is busy; this message is queued.";
+            if (queuedChat.Count < 20)
+                queuedChat.Enqueue((text, sender));
+            else
+                speechStatus = "AI speech preparation is busy and the queue is full; this message was skipped.";
             return;
         }
         speechCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
@@ -486,11 +493,18 @@ internal sealed class MainWindow : Window, IDisposable
                 speechStatus = $"No matching Windows voice for '{config.SpeechLanguage}'.";
                 return;
             }
-            speech.SpeakAsyncCancelAll();
-            speech.SelectVoice(voice.Name);
+            // Queue behind anything already speaking; only a newer NPC line replaces an older NPC line.
+            if (npc && npcPrompt != null)
+                speech.SpeakAsyncCancel(npcPrompt);
             var spokenText = config.ExpandGamingTerms && config.SpeechLanguage == "en"
                 ? GamingLexicon.ForSpeech(text) : text;
-            speech.SpeakAsync(SpeechText.ForChat(spokenText, npc ? null : sender, config.IncludeSenderName));
+            var prompt = new PromptBuilder();
+            prompt.StartVoice(voice.Name);
+            prompt.AppendText(SpeechText.ForChat(spokenText, npc ? null : sender, config.IncludeSenderName));
+            prompt.EndVoice();
+            var queued = new Prompt(prompt);
+            speech.SpeakAsync(queued);
+            npcPrompt = npc ? queued : npcPrompt;
             activeNpcSpeech = npc;
             speechStatus = string.Empty;
         }
@@ -653,6 +667,11 @@ internal sealed class MainWindow : Window, IDisposable
             var queuedNpcLine = npcDialogue.TakeQueued();
             if (config.SpeakNpcDialogue && queuedNpcLine != null)
                 Speak(queuedNpcLine, true);
+            else if (queuedChat.Count > 0)
+            {
+                var next = queuedChat.Dequeue();
+                Speak(next.Text, sender: next.Sender);
+            }
         }
     }
 
