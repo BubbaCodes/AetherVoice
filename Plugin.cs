@@ -27,14 +27,19 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+    [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
+    [PluginService] internal static IGameInteropProvider GameInterop { get; private set; } = null!;
 
     private readonly WindowSystem windows = new("AetherVoice");
     private readonly MainWindow window;
+    private readonly VoiceLineDetector voiceDetector;
 
     public Plugin()
     {
         var configuration = Interface.GetPluginConfig() as Configuration ?? new Configuration();
-        window = new MainWindow(configuration);
+        var gate = new VoicedLineGate();
+        voiceDetector = new VoiceLineDetector(SigScanner, GameInterop, Log, gate);
+        window = new MainWindow(configuration, gate, voiceDetector);
         windows.AddWindow(window);
         Commands.AddHandler("/aethervoice", new CommandInfo((_, _) => window.Toggle())
         {
@@ -69,6 +74,7 @@ public sealed class Plugin : IDalamudPlugin
         Commands.RemoveHandler("/aethervoice");
         windows.RemoveAllWindows();
         window.Dispose();
+        voiceDetector.Dispose();
     }
 }
 
@@ -83,6 +89,9 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly LibreTranslateInstaller libre = new(System.IO.Path.Combine(Plugin.Interface.GetPluginConfigDirectory(), "LibreTranslate"));
     private readonly CancellationTokenSource cancellation = new();
     private readonly NpcDialogueTracker npcDialogue = new();
+    private readonly VoicedLineGate voiceGate;
+    private readonly VoiceLineDetector voiceDetector;
+    private long npcSpokenAt;
     private readonly Queue<(string Text, string? Sender)> queuedChat = new();
     private Prompt? npcPrompt;
     private SpeechSynthesizer? speech;
@@ -100,9 +109,11 @@ internal sealed class MainWindow : Window, IDisposable
     private string status = string.Empty;
     private string speechStatus = string.Empty;
 
-    public MainWindow(Configuration config) : base("AetherVoice###AetherVoice")
+    public MainWindow(Configuration config, VoicedLineGate voiceGate, VoiceLineDetector voiceDetector) : base("AetherVoice###AetherVoice")
     {
         this.config = config;
+        this.voiceGate = voiceGate;
+        this.voiceDetector = voiceDetector;
         Size = new Vector2(640, 570);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
@@ -183,7 +194,15 @@ internal sealed class MainWindow : Window, IDisposable
             if (!v)
                 StopNpcSpeech();
         });
-        ImGui.TextWrapped("Reads the NPC dialogue window when enabled. It cannot detect voice acting and may speak over voiced lines.");
+        ImGui.TextWrapped("Reads the NPC dialogue window when enabled.");
+        Checkbox("Skip NPC lines the game voice-acts", config.SkipVoicedNpcDialogue, v =>
+        {
+            config.SkipVoicedNpcDialogue = v;
+            voiceGate.Clear();
+        });
+        ImGui.TextWrapped(voiceDetector.Available
+            ? "Voice-line detection is active. A voiced line is skipped, and speech already started is stopped when the game's voice plays. Non-voiced lines start about half a second late so this can be checked."
+            : "Voice-line detection is unavailable (the game's sound functions were not found, often after a game patch), so NPC lines may be spoken over voice acting.");
         Checkbox("Expand common gaming abbreviations for English speech", config.ExpandGamingTerms, v => config.ExpandGamingTerms = v);
         if (!voicesLoaded)
             RefreshVoices();
@@ -392,32 +411,65 @@ internal sealed class MainWindow : Window, IDisposable
 
     public unsafe void UpdateNpcDialogue()
     {
+        var skipVoiced = config.SkipVoicedNpcDialogue && voiceDetector.Available;
+        var now = Environment.TickCount64;
         if (!config.SpeakNpcDialogue)
         {
+            voiceGate.Clear();
             npcDialogue.Reset();
             return;
+        }
+        if (skipVoiced)
+        {
+            var ready = voiceGate.Release(now, out var voiced);
+            if (voiced)
+                speechStatus = "Skipped a voice-acted NPC line.";
+            if (ready != null)
+                SpeakNpcLine(ready, now);
+            if (activeNpcSpeech && voiceGate.VoicePlayedSince(npcSpokenAt))
+            {
+                CancelNpcSpeech();
+                speechStatus = "Stopped NPC speech because the game played a voice line.";
+            }
         }
         var addon = (AddonTalk*)(nint)Plugin.GameGui.GetAddonByName("Talk", 1);
         if (addon == null || !addon->AtkUnitBase.IsVisible ||
             addon->AtkTextNode220 == null || addon->AtkTextNode228 == null)
         {
+            voiceGate.Clear();
             npcDialogue.Reset();
             return;
         }
         var speaker = addon->AtkTextNode220->NodeText.AsDalamudSeString().TextValue;
         var text = addon->AtkTextNode228->NodeText.AsDalamudSeString().TextValue;
-        if (npcDialogue.TryRead(speaker, text, out var line))
-            Speak(line, true);
+        if (!npcDialogue.TryRead(speaker, text, out var line))
+            return;
+        if (skipVoiced)
+            voiceGate.Hold(line, now);
+        else
+            SpeakNpcLine(line, now);
+    }
+
+    private void SpeakNpcLine(string line, long now)
+    {
+        npcSpokenAt = now;
+        Speak(line, true);
+    }
+
+    private void CancelNpcSpeech()
+    {
+        if (pendingNpcSpeech)
+            speechCancellation?.Cancel();
+        if (npcPrompt != null)
+            speech?.SpeakAsyncCancel(npcPrompt);
+        activeNpcSpeech = false;
     }
 
     private void StopNpcSpeech()
     {
+        voiceGate.Clear();
         npcDialogue.Reset();
-        if (pendingNpcSpeech)
-            speechCancellation?.Cancel();
-        if (activeNpcSpeech)
-            speech?.SpeakAsyncCancelAll();
-        activeNpcSpeech = false;
+        CancelNpcSpeech();
     }
 
     private void Speak(string text, bool npc = false, string? sender = null)

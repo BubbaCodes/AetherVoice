@@ -18,6 +18,7 @@
     <Compile Include="..\AiService.cs" Link="AiService.cs" />
     <Compile Include="..\ChatChannels.cs" Link="ChatChannels.cs" />
     <Compile Include="..\RecordPruning.cs" Link="RecordPruning.cs" />
+    <Compile Include="..\VoicedLines.cs" Link="VoicedLines.cs" />
     <Compile Include="..\TranslationService.cs" Link="TranslationService.cs" />
     <Reference Include="Dalamud" HintPath="$(APPDATA)\XIVLauncher\addon\Hooks\dev\Dalamud.dll" />
   </ItemGroup>

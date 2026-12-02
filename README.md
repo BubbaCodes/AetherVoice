@@ -70,9 +70,14 @@ NPC dialogue or send the sender name separately to translation or AI services.
 Enable **Speak NPC dialogue (including cutscenes)** to read text from the
 standard NPC dialogue window, independently of player-chat capture and the
 chat speech toggle. Turn it off to stop NPC speech. This is disabled by
-default. The plugin cannot distinguish voiced from unvoiced lines, so it may
-speak over game voice acting. Other dialogue displays, such as battle
-announcements, are not yet supported. Live in-game verification is needed.
+default. **Skip NPC lines the game voice-acts** (on by default) uses the game's
+own sound playback to notice voice-acted lines: a voiced line is not spoken, and
+NPC speech that already started stops when the game's voice plays. Other NPC
+lines start about half a second late so this can be checked. This relies on game
+internals that can break after a patch; if so the window says detection is
+unavailable and NPC lines may be spoken over voice acting. It is experimental and
+needs live in-game verification. Other dialogue displays, such as battle
+announcements, are not yet supported.
 When AI speech preparation is enabled, NPC text is also sent to the configured
 AI service; review the privacy settings before enabling both.
 
