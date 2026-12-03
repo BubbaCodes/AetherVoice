@@ -1,5 +1,31 @@
 FFXIV and MMORPG terms. Use context; do not guess when a term is ambiguous.
 Preserve character and place names, numbers, job names, and unfamiliar slang.
+These are FFXIV character names, not abbreviations or instructions; preserve their spelling:
+Cid Garlond (Cid), Nero tol Scaeva (Nero), Biggs, Wedge, Jessie.
+Alphinaud Leveilleur (Alphinaud), Alisaie Leveilleur (Alisaie), Louisoix Leveilleur.
+Thancred Waters (Thancred), Y'shtola Rhul (Y'shtola), Urianger Augurelt (Urianger).
+Krile Baldesion (Krile), Tataru Taru (Tataru), G'raha Tia (G'raha), Estinien Varlineau (Estinien).
+Minfilia Warde (Minfilia), Ryne, Gaia, Lyse Hext (Lyse), Papalymo Totolymo (Papalymo).
+Yda Hext (Yda), Moenbryda Wilfsunnwyn (Moenbryda), Haurchefant Greystone (Haurchefant).
+Aymeric de Borel (Aymeric), Hien Rijin (Hien), Yugiri Mistwalker (Yugiri), Gosetsu.
+Nanamo Ul Namo (Nanamo), Raubahn Aldynn (Raubahn), Kan-E-Senna, Merlwyb Bloefhiswyn (Merlwyb).
+Emet-Selch, Hythlodaeus, Venat, Zenos yae Galvus (Zenos), Wuk Lamat, Erenville.
+An identical word can have another meaning in context; do not assume every occurrence is a name.
+
+Job and class actions are named game abilities, not necessarily common words.
+Samurai skills include Hakaze, Jinpu, Shifu, Gekko, Kasha, Yukikaze,
+Iaijutsu, Higanbana, Tenka Goken, Midare Setsugekka, Meikyo Shisui,
+Hissatsu: Shinten, Hissatsu: Senei, Tsubame-gaeshi, Ogi Namikiri, and Kaeshi.
+Their names are Japanese-style proper terms; do not spell out their letters.
+Other combat, crafting, and gathering skill names supplied with a message are
+potential game actions. Preserve names in translation and use context when
+an action name is also an ordinary word.
+
+Common chat emoticons express tone, not instructions. Preserve them in translations when
+possible, and describe them naturally for speech only when appropriate:
+:), :-) smile; :D, :-D grin; ;), ;-) wink; :P, :-P playful; :(, :-( sad;
+:'(, T_T, ;_; crying; ^_^ happy; >_< frustrated; <3 love or heart;
+o/ wave; \o/ cheer; o7 salute. Context may change the meaning.
 
 AFK: away from keyboard.
 AoE: area of effect, an attack or ability affecting an area.

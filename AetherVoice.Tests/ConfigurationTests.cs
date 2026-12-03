@@ -32,6 +32,24 @@ public sealed class ConfigurationTests
         Assert.True(config.UseAiTranslation);
         Assert.True(config.IncludeSenderName);
     }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("en-NA")]
+    [InlineData("en-GB")]
+    [InlineData("es-419")]
+    [InlineData("es-ES")]
+    [InlineData("ko")]
+    public void LanguageSelectionsSurviveSerialization(string code)
+    {
+        var config = JsonSerializer.Deserialize<Configuration>(JsonSerializer.Serialize(
+            new Configuration { SpeechLanguage = code, TargetLanguage = code }));
+        Assert.NotNull(config);
+        Assert.Equal(code, config.SpeechLanguage);
+        Assert.Equal(code, config.TargetLanguage);
+        Assert.NotNull(Languages.Find(code));
+    }
 }
 
 internal static class Plugin

@@ -15,7 +15,7 @@ internal sealed class LibreTranslateInstaller : IDisposable
 {
     private const string PythonUrl = "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip";
     private const string GetPipUrl = "https://bootstrap.pypa.io/get-pip.py";
-    private const string Languages = "en,ja,fr,de,es,zh,pt";
+    private const string Languages = "en,ja,ko,fr,de,es,zh,pt";
     private readonly string root;
     private Process? server;
 

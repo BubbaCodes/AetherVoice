@@ -27,7 +27,7 @@ testing is still needed.
   English speech can expand a small set of common gaming abbreviations.
 - Translate a selected message or use automatic translation, using either
   LibreTranslate or an OpenAI-compatible chat-completions API.
-  Choose English, Japanese, French, German, Spanish, Chinese, or Portuguese as
+  Choose English, Japanese, Korean, French, German, Spanish, Chinese, or Portuguese as
   the target language. Your translation provider must support that language.
 - Optionally use an AI model to prepare chat text for Windows speech. AI
   prepares text; it does not generate audio.
@@ -41,8 +41,19 @@ matching voice. Availability depends on the voices installed in Windows, so
 some languages or genders may not have a voice. Install a compatible Windows
 voice, then use **Refresh installed voices**. Selecting an unavailable voice
 shows an error rather than silently switching.
-Chinese and Portuguese voices may differ by region; select the installed voice
-that matches your preferred variety. Translation provider support varies.
+English offers North American (US and Canada) and UK options, and Spanish offers
+Latin American and Spain options, alongside the existing region-neutral choices.
+Regional selections filter Windows voices by their reported region; install a
+matching voice if none is available. Chinese and Portuguese voices may differ
+by region; select the installed voice that matches your preferred variety.
+Korean speech also requires an installed Korean Windows voice.
+
+AI translation is asked for the selected regional variety, but results depend on
+the model. LibreTranslate supports generic English and Spanish instead: regional
+selections send the generic language code and the window warns that regional
+wording is not guaranteed. Korean uses the `ko` translation model; the bundled
+server downloads it on the next start, which may take additional time. Other
+LibreTranslate or AI providers must support the requested language themselves.
 
 Use **Listen to both voices** beside either selector to hear “Welcome to
 Eorzea, Warrior of Light” first in your preferred language and then in the
@@ -190,9 +201,30 @@ use context and preserve uncertain terms. It covers AoE (area of effect), AFK
 (away from keyboard), BRB (be right back), GG (good game), PF (Party Finder),
 DF (Duty Finder), LB (Limit Break), GCD and oGCD, DoT and HoT, MT and OT, DPS,
 wipe, prog, pull, and mechanics. DPS and other terms can have multiple meanings;
-the model is asked not to guess. A separate local pronunciation rule expands
-only BRB, GG, AFK, and AoE for English speech when enabled; it is not applied
-to translations.
+the model is asked not to guess. A separate local speech rule expands BRB, GG,
+AFK, AoE, and common standalone emoticons for English speech when enabled; it
+is not applied to translations.
+
+The AI glossary also identifies common FFXIV character names and chat emoticons
+while preserving ambiguous words in context. Local English speech describes
+common standalone emoticons when **Expand common gaming abbreviations and
+emoticons for English speech** is enabled. English
+speech uses an explicit pronunciation for the name **Cid** (like "Sid"),
+including in sender names and translated speech; other capitalization such as
+the acronym `CID` is left unchanged. This pronunciation does not depend on the
+gaming-terms setting, and non-English voices are unchanged. Voice support for
+phonetic pronunciations can vary.
+
+For AI translation and speech preparation, the plugin also checks English
+player-action and crafting-action names from the installed game data, including
+combat, gathering, and crafting actions, and provides matching names as context.
+Only matches (up to 20 per message) are sent alongside the existing glossary;
+ambiguous words are not automatically assumed to be actions. This follows game
+data updates without bundling an action list. Common Samurai terms such as
+**Midare Setsugekka**, **Hissatsu: Shinten**, and **Ogi Namikiri** also have
+explicit approximate Japanese-style pronunciations for English Windows speech,
+even when AI and abbreviation expansion are off. Other skill pronunciations
+depend on the selected voice or AI; not every game action has a phonetic override.
 
 Neural audio generation, automatic speech-language detection, in-game editable
 glossaries, and chat context-menu translation are not yet implemented. Model

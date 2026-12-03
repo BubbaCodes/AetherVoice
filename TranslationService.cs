@@ -25,8 +25,10 @@ internal sealed class TranslationService : IDisposable
         string apiKey, CancellationToken cancellationToken)
     {
         var uri = EndpointPolicy.Validate(endpoint, allowRemote);
+        var language = Languages.Find(target) ??
+            throw new InvalidOperationException("Choose a valid translation language.");
 
-        var request = new TranslationRequest(text, "auto", target, "text",
+        var request = new TranslationRequest(text, "auto", language.BaseCode, "text",
             string.IsNullOrWhiteSpace(apiKey) ? null : apiKey);
         using var response = await client.PostAsJsonAsync(uri, request, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode is >= HttpStatusCode.MultipleChoices and < HttpStatusCode.BadRequest)

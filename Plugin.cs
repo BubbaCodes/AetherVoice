@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Chat;
 using Dalamud.Game.Command;
+using Dalamud.Game;
 using Dalamud.Game.Text;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
@@ -29,6 +30,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
     [PluginService] internal static IGameInteropProvider GameInterop { get; private set; } = null!;
+    [PluginService] internal static IDataManager Data { get; private set; } = null!;
 
     private readonly WindowSystem windows = new("AetherVoice");
     private readonly MainWindow window;
@@ -80,12 +82,10 @@ public sealed class Plugin : IDalamudPlugin
 
 internal sealed class MainWindow : Window, IDisposable
 {
-    private static readonly string[] LanguageNames = ["English", "Japanese", "French", "German", "Spanish", "Chinese", "Portuguese"];
-    private static readonly string[] LanguageCodes = ["en", "ja", "fr", "de", "es", "zh", "pt"];
     private readonly Configuration config;
     private readonly List<ChatRecord> records = [];
     private readonly TranslationService translator = new();
-    private readonly AiService ai = new();
+    private readonly AiService ai;
     private readonly LibreTranslateInstaller libre = new(System.IO.Path.Combine(Plugin.Interface.GetPluginConfigDirectory(), "LibreTranslate"));
     private readonly LocalTranslationStartup localTranslationStartup = new();
     private readonly CancellationTokenSource cancellation = new();
@@ -115,6 +115,12 @@ internal sealed class MainWindow : Window, IDisposable
         this.config = config;
         this.voiceGate = voiceGate;
         this.voiceDetector = voiceDetector;
+        var actions = Plugin.Data.GetExcelSheet<Lumina.Excel.Sheets.Action>(ClientLanguage.English)
+            .Where(action => action.IsPlayerAction && action.ClassJobCategory.RowId != 0)
+            .Select(action => action.Name.ToString());
+        var crafts = Plugin.Data.GetExcelSheet<Lumina.Excel.Sheets.CraftAction>(ClientLanguage.English)
+            .Select(action => action.Name.ToString());
+        ai = new AiService(new SkillGlossary(actions.Concat(crafts)));
         Size = new Vector2(640, 570);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
@@ -204,7 +210,7 @@ internal sealed class MainWindow : Window, IDisposable
         ImGui.TextWrapped(voiceDetector.Available
             ? "Voice-line detection is active. A voiced line is skipped, and speech already started is stopped when the game's voice plays. Non-voiced lines start about half a second late so this can be checked."
             : "Voice-line detection is unavailable (the game's sound functions were not found, often after a game patch), so NPC lines may be spoken over voice acting.");
-        Checkbox("Expand common gaming abbreviations for English speech", config.ExpandGamingTerms, v => config.ExpandGamingTerms = v);
+        Checkbox("Expand common gaming abbreviations and emoticons for English speech", config.ExpandGamingTerms, v => config.ExpandGamingTerms = v);
         if (!voicesLoaded)
             RefreshVoices();
         if (ImGui.Button("Refresh installed voices"))
@@ -212,10 +218,10 @@ internal sealed class MainWindow : Window, IDisposable
         ImGui.TextWrapped("Voices and gender choices depend on installed Windows speech voices.");
         ImGui.Separator();
         ImGui.TextUnformatted("Preferred spoken language");
-        var speechLanguage = Array.IndexOf(LanguageCodes, config.SpeechLanguage);
-        if (ImGui.Combo("Preferred spoken language", ref speechLanguage, LanguageNames, LanguageNames.Length))
+        var speechLanguage = Languages.IndexOf(config.SpeechLanguage);
+        if (ImGui.Combo("Preferred spoken language", ref speechLanguage, Languages.Names, Languages.Names.Length))
         {
-            config.SpeechLanguage = LanguageCodes[speechLanguage];
+            config.SpeechLanguage = Languages.Options[speechLanguage].Code;
             config.SpeechVoice = string.Empty;
             config.Save();
         }
@@ -223,15 +229,17 @@ internal sealed class MainWindow : Window, IDisposable
             (gender, voice) => { config.SpeechVoiceGender = gender; config.SpeechVoice = voice; });
         ImGui.Separator();
         ImGui.TextUnformatted("Translate to language");
-        var target = Array.IndexOf(LanguageCodes, config.TargetLanguage);
-        if (ImGui.Combo("Translate to language", ref target, LanguageNames, LanguageNames.Length))
+        var target = Languages.IndexOf(config.TargetLanguage);
+        if (ImGui.Combo("Translate to language", ref target, Languages.Names, Languages.Names.Length))
         {
-            config.TargetLanguage = LanguageCodes[target];
+            config.TargetLanguage = Languages.Options[target].Code;
             config.TargetVoice = string.Empty;
             config.Save();
         }
         VoiceSelector("Translation", config.TargetLanguage, config.TargetVoiceGender, config.TargetVoice,
             (gender, voice) => { config.TargetVoiceGender = gender; config.TargetVoice = voice; });
+        if (!config.UseAiTranslation && Languages.Find(config.TargetLanguage)?.Regional == true)
+            ImGui.TextWrapped("LibreTranslate uses generic English or Spanish; it cannot guarantee the selected regional variety. Use AI translation for a regional-language request.");
         ImGui.TextWrapped("With automatic translation on, translations of spoken messages are also read aloud in the translation voice, after the original. The recent-message list keeps 50 messages and clears the oldest 20 when it is full or its oldest message is over 30 minutes old.");
         ImGui.Separator();
         ImGui.TextUnformatted("Optional OpenAI-compatible AI");
@@ -331,7 +339,7 @@ internal sealed class MainWindow : Window, IDisposable
             speech ??= new SpeechSynthesizer();
             voices = speech.GetInstalledVoices().Where(v => v.Enabled)
                 .Select(v => new VoiceOption(v.VoiceInfo.Name,
-                    v.VoiceInfo.Culture.TwoLetterISOLanguageName, v.VoiceInfo.Gender.ToString()))
+                    v.VoiceInfo.Culture.Name, v.VoiceInfo.Gender.ToString()))
                 .ToArray();
             speechStatus = voices.Length == 0 ? "No enabled Windows speech voices were found." : string.Empty;
         }
@@ -522,7 +530,8 @@ internal sealed class MainWindow : Window, IDisposable
             // A prompt-level voice keeps the original message's queued speech intact.
             var prompt = new PromptBuilder();
             prompt.StartVoice(voice.Name);
-            prompt.AppendText(SpeechText.ForChat(record.Translation, record.Sender, config.IncludeSenderName));
+            SpeechText.AppendWithNames(prompt,
+                SpeechText.ForChat(record.Translation, record.Sender, config.IncludeSenderName), config.TargetLanguage);
             prompt.EndVoice();
             speech.SpeakAsync(prompt);
         }
@@ -549,11 +558,12 @@ internal sealed class MainWindow : Window, IDisposable
             // Queue behind anything already speaking; only a newer NPC line replaces an older NPC line.
             if (npc && npcPrompt != null)
                 speech.SpeakAsyncCancel(npcPrompt);
-            var spokenText = config.ExpandGamingTerms && config.SpeechLanguage == "en"
+            var spokenText = config.ExpandGamingTerms && Languages.IsEnglish(config.SpeechLanguage)
                 ? GamingLexicon.ForSpeech(text) : text;
             var prompt = new PromptBuilder();
             prompt.StartVoice(voice.Name);
-            prompt.AppendText(SpeechText.ForChat(spokenText, npc ? null : sender, config.IncludeSenderName));
+            SpeechText.AppendWithNames(prompt,
+                SpeechText.ForChat(spokenText, npc ? null : sender, config.IncludeSenderName), config.SpeechLanguage);
             prompt.EndVoice();
             var queued = new Prompt(prompt);
             speech.SpeakAsync(queued);
@@ -639,8 +649,8 @@ internal sealed class MainWindow : Window, IDisposable
             return;
         }
         translating = record;
-        var target = Array.IndexOf(LanguageCodes, config.TargetLanguage);
-        if (target < 0)
+        var target = Languages.Find(config.TargetLanguage);
+        if (target == null)
         {
             translating = null;
             status = "Choose a valid translation language.";
@@ -648,9 +658,9 @@ internal sealed class MainWindow : Window, IDisposable
         }
         pendingTranslation = config.UseAiTranslation
             ? ai.TranslateAsync(config.AiEndpoint, config.AllowRemoteAi, config.AiModel, aiApiKey,
-                record.Text, LanguageNames[target], cancellation.Token)
+                record.Text, target.Name, cancellation.Token)
             : translator.TranslateAsync(config.TranslationEndpoint, config.AllowRemoteTranslation,
-                record.Text, config.TargetLanguage, apiKey, cancellation.Token);
+                record.Text, target.Code, apiKey, cancellation.Token);
         status = "Translating...";
     }
 
