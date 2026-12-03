@@ -87,6 +87,7 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly TranslationService translator = new();
     private readonly AiService ai = new();
     private readonly LibreTranslateInstaller libre = new(System.IO.Path.Combine(Plugin.Interface.GetPluginConfigDirectory(), "LibreTranslate"));
+    private readonly LocalTranslationStartup localTranslationStartup = new();
     private readonly CancellationTokenSource cancellation = new();
     private readonly NpcDialogueTracker npcDialogue = new();
     private readonly VoicedLineGate voiceGate;
@@ -570,7 +571,7 @@ internal sealed class MainWindow : Window, IDisposable
 
     private void DrawLibreTranslate()
     {
-        ImGui.TextUnformatted("LibreTranslate (required for translation)");
+        ImGui.TextUnformatted("Bundled LibreTranslate");
         var green = new Vector4(0.2f, 0.85f, 0.3f, 1f);
         if (libre.State == InstallState.Installed)
         {
@@ -594,9 +595,9 @@ internal sealed class MainWindow : Window, IDisposable
         }
         else
         {
-            ImGui.TextWrapped("LibreTranslate is not downloaded. Translation is disabled until it is.");
+            ImGui.TextWrapped("Download LibreTranslate to use the bundled local translation server.");
             ImGui.BeginDisabled(libre.State == InstallState.Installing);
-            if (ImGui.Button("Download LibreTranslate (required)"))
+            if (ImGui.Button("Download LibreTranslate"))
                 libre.Install();
             ImGui.EndDisabled();
             ImGui.SameLine();
@@ -620,15 +621,14 @@ internal sealed class MainWindow : Window, IDisposable
         AddRecord(record);
         Speak(record.Text, sender: sender);
         StartTranslation(record);
-        if (!config.UseAiTranslation && libre.State == InstallState.Installed && !libre.ServerRunning)
-            status = "Test sent, but the local LibreTranslate server is not running. Click Start local server (or use your own endpoint).";
-        else if (!config.AutoSpeak)
+        if (!config.AutoSpeak)
             speechStatus = "Test spoken once; \"Speak captured messages\" is off, so real chat will not be spoken.";
     }
 
     private void StartTranslation(ChatRecord record)
     {
-        if (!config.UseAiTranslation && libre.State != InstallState.Installed)
+        if (!config.UseAiTranslation && LocalTranslationStartup.UsesBundledServer(config.TranslationEndpoint) &&
+            libre.State != InstallState.Installed)
         {
             status = "Download LibreTranslate (top of this window) to enable translation.";
             return;
@@ -656,6 +656,10 @@ internal sealed class MainWindow : Window, IDisposable
 
     public void UpdateRequests()
     {
+        libre.UpdateServer();
+        if (localTranslationStartup.ShouldStart(libre.State == InstallState.Installed,
+                config.UseAiTranslation, config.TranslationEndpoint) && !libre.ServerRunning)
+            libre.StartServer();
         RecordPruning.Prune(records, r => r.Received, DateTime.UtcNow);
         CompleteTranslation();
         CompleteSpeech();

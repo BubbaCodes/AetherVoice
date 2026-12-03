@@ -20,6 +20,7 @@
     <Compile Include="..\RecordPruning.cs" Link="RecordPruning.cs" />
     <Compile Include="..\VoicedLines.cs" Link="VoicedLines.cs" />
     <Compile Include="..\TranslationService.cs" Link="TranslationService.cs" />
+    <Compile Include="..\LocalTranslationStartup.cs" Link="LocalTranslationStartup.cs" />
     <Reference Include="Dalamud" HintPath="$(APPDATA)\XIVLauncher\addon\Hooks\dev\Dalamud.dll" />
   </ItemGroup>
 </Project>

@@ -19,8 +19,10 @@ internal sealed class LibreTranslateInstaller : IDisposable
     private readonly string root;
     private Process? server;
 
-    public InstallState State { get; private set; } = InstallState.Checking;
-    public string Detail { get; private set; } = string.Empty;
+    private volatile InstallState state = InstallState.Checking;
+    private volatile string detail = string.Empty;
+    public InstallState State { get => state; private set => state = value; }
+    public string Detail { get => detail; private set => detail = value; }
     public bool ServerRunning => server is { HasExited: false };
     private string PythonExe => Path.Combine(root, "python", "python.exe");
     private string Marker => Path.Combine(root, "installed.ok");
@@ -50,13 +52,13 @@ internal sealed class LibreTranslateInstaller : IDisposable
             try
             {
                 await InstallAsync();
-                State = InstallState.Installed;
                 Detail = string.Empty;
+                State = InstallState.Installed;
             }
             catch (Exception ex)
             {
-                State = InstallState.Failed;
                 Detail = "Download failed: " + Tail(ex.Message);
+                State = InstallState.Failed;
             }
         });
     }
@@ -101,7 +103,9 @@ internal sealed class LibreTranslateInstaller : IDisposable
                 + Languages + " --update-models");
             info.RedirectStandardOutput = false;
             info.RedirectStandardError = false;
-            server = Process.Start(info);
+            server?.Dispose();
+            server = null;
+            server = Process.Start(info) ?? throw new InvalidOperationException("Could not start Python.");
             Detail = "Local server starting. The first start downloads language models and can take a few minutes.";
         }
         catch (Exception ex)
@@ -115,11 +119,26 @@ internal sealed class LibreTranslateInstaller : IDisposable
         try
         {
             if (ServerRunning)
+            {
                 server!.Kill(true);
+                server.Dispose();
+                server = null;
+                Detail = "Local server stopped. Start it again to use the bundled translation service.";
+            }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
         {
+            Detail = "Could not stop LibreTranslate: " + Tail(ex.Message);
         }
+    }
+
+    public void UpdateServer()
+    {
+        if (server == null || !server.HasExited)
+            return;
+        Detail = $"Local LibreTranslate server exited (code {server.ExitCode}). Start it again to retry.";
+        server.Dispose();
+        server = null;
     }
 
     public void Dispose()

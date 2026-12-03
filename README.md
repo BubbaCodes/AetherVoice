@@ -97,7 +97,8 @@ translates it into your **Translate to language** (shown under the message).
 The test ignores channel settings, so it checks speech and translation only. If
 the test works but real chat is silent, make sure the channel is ticked under
 **Chat channels** (nothing is captured by default). If no translation appears,
-check that LibreTranslate is downloaded and the local server is started.
+check that LibreTranslate is downloaded and the local server has finished starting.
+The first start can take several minutes while language models download.
 
 ## Privacy and setup
 
@@ -155,13 +156,17 @@ prompt. Review translations before relying on them.
 
 ### Set up LibreTranslate instead
 
-LibreTranslate is required for translation unless you use AI translation. Open
-the AetherVoice window and click **Download LibreTranslate (required)**. No
+To use the bundled local translation server, open the AetherVoice window and
+click **Download LibreTranslate**. No
 Python install is needed: AetherVoice downloads a private copy of Python and
 LibreTranslate into its own plugin folder (about 1 GB in total, several
 minutes). When finished, a green checkmark and "LibreTranslate downloaded"
-appear. Then click **Start local server**; the first start downloads the
-language models for the supported languages.
+appear. The local server starts automatically when the download finishes and
+whenever the plugin loads thereafter, including when you log in. The first
+start downloads the language models for the supported languages and can take
+several minutes. If you stop the server manually, it stays stopped for that
+plugin session; use **Start local server** to retry. Startup errors are shown in
+the plugin window.
 
 LibreTranslate is free, open-source software by the
 [LibreTranslate project](https://libretranslate.com)
@@ -175,6 +180,8 @@ For a remote service, use HTTPS, enter its API key if required, and enable
 click **Translate**, or use automatic translation. For new installations,
 automatic translation is on by default and starts for any channel you enable.
 Turn it off if you do not want captured messages sent to the server.
+The bundled server starts only when its default local endpoint is selected and
+AI translation is off; custom and AI services must be started separately.
 
 ### Gaming lexicon
 
