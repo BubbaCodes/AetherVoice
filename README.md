@@ -15,6 +15,13 @@ testing is still needed.
 4. Enter `/xlplugins`, find **AetherVoice**, and click **Install**.
 5. Enter `/aethervoice` to configure the plugin.
 
+The window adapts to the active FFXIV color theme and uses the game's Axis font
+for interface controls. Its ImGui controls and colors approximate the native
+theme rather than reproducing game textures. Chat and translations keep the
+Dalamud font for multilingual text. If the game theme or font is unavailable,
+the window uses the corresponding Dalamud style or font and logs a warning.
+Game theme changes take effect when the game applies them, normally after login.
+
 ## Features
 
 - Independently capture and enable speech for Say, Shout, Yell, incoming and
@@ -171,7 +178,7 @@ To use the bundled local translation server, open the AetherVoice window and
 click **Download LibreTranslate**. No
 Python install is needed: AetherVoice downloads a private copy of Python and
 LibreTranslate into its own plugin folder (about 1 GB in total, several
-minutes). When finished, a green checkmark and "LibreTranslate downloaded"
+minutes). When finished, a checkmark and "LibreTranslate downloaded"
 appear. The local server starts automatically when the download finishes and
 whenever the plugin loads thereafter, including when you log in. The first
 start downloads the language models for the supported languages and can take

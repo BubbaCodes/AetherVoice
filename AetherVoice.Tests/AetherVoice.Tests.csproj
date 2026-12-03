@@ -24,6 +24,7 @@
     <Compile Include="..\LocalTranslationStartup.cs" Link="LocalTranslationStartup.cs" />
     <Compile Include="..\SkillGlossary.cs" Link="SkillGlossary.cs" />
     <Compile Include="..\Languages.cs" Link="Languages.cs" />
+    <Compile Include="..\GameThemePalette.cs" Link="GameThemePalette.cs" />
     <Reference Include="Dalamud" HintPath="$(APPDATA)\XIVLauncher\addon\Hooks\dev\Dalamud.dll" />
   </ItemGroup>
 </Project>

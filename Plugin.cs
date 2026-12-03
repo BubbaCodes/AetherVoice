@@ -33,6 +33,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IDataManager Data { get; private set; } = null!;
 
     private readonly WindowSystem windows = new("AetherVoice");
+    private readonly GameTheme theme = new();
     private readonly MainWindow window;
     private readonly VoiceLineDetector voiceDetector;
 
@@ -41,7 +42,7 @@ public sealed class Plugin : IDalamudPlugin
         var configuration = Interface.GetPluginConfig() as Configuration ?? new Configuration();
         var gate = new VoicedLineGate();
         voiceDetector = new VoiceLineDetector(SigScanner, GameInterop, Log, gate);
-        window = new MainWindow(configuration, gate, voiceDetector);
+        window = new MainWindow(configuration, gate, voiceDetector, theme);
         windows.AddWindow(window);
         Commands.AddHandler("/aethervoice", new CommandInfo((_, _) => window.Toggle())
         {
@@ -49,9 +50,17 @@ public sealed class Plugin : IDalamudPlugin
         });
         Chat.ChatMessage += OnChatMessage;
         Framework.Update += OnUpdate;
-        Interface.UiBuilder.Draw += windows.Draw;
+        Interface.UiBuilder.Draw += Draw;
         Interface.UiBuilder.OpenMainUi += window.Toggle;
         Interface.UiBuilder.OpenConfigUi += window.Toggle;
+    }
+
+    private void Draw()
+    {
+        if (window.IsOpen)
+            theme.Draw(windows.Draw);
+        else
+            windows.Draw();
     }
 
     private void OnUpdate(IFramework framework)
@@ -70,12 +79,13 @@ public sealed class Plugin : IDalamudPlugin
     {
         Chat.ChatMessage -= OnChatMessage;
         Framework.Update -= OnUpdate;
-        Interface.UiBuilder.Draw -= windows.Draw;
+        Interface.UiBuilder.Draw -= Draw;
         Interface.UiBuilder.OpenMainUi -= window.Toggle;
         Interface.UiBuilder.OpenConfigUi -= window.Toggle;
         Commands.RemoveHandler("/aethervoice");
         windows.RemoveAllWindows();
         window.Dispose();
+        theme.Dispose();
         voiceDetector.Dispose();
     }
 }
@@ -92,6 +102,7 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly NpcDialogueTracker npcDialogue = new();
     private readonly VoicedLineGate voiceGate;
     private readonly VoiceLineDetector voiceDetector;
+    private readonly GameTheme theme;
     private long npcSpokenAt;
     private readonly Queue<(string Text, string? Sender)> queuedChat = new();
     private Prompt? npcPrompt;
@@ -110,11 +121,12 @@ internal sealed class MainWindow : Window, IDisposable
     private string status = string.Empty;
     private string speechStatus = string.Empty;
 
-    public MainWindow(Configuration config, VoicedLineGate voiceGate, VoiceLineDetector voiceDetector) : base("AetherVoice###AetherVoice")
+    public MainWindow(Configuration config, VoicedLineGate voiceGate, VoiceLineDetector voiceDetector, GameTheme theme) : base("AetherVoice###AetherVoice")
     {
         this.config = config;
         this.voiceGate = voiceGate;
         this.voiceDetector = voiceDetector;
+        this.theme = theme;
         var actions = Plugin.Data.GetExcelSheet<Lumina.Excel.Sheets.Action>(ClientLanguage.English)
             .Where(action => action.IsPlayerAction && action.ClassJobCategory.RowId != 0)
             .Select(action => action.Name.ToString());
@@ -177,7 +189,7 @@ internal sealed class MainWindow : Window, IDisposable
         ImGui.TextWrapped("Capture controls recent messages and automatic translation. Speech also requires capture and the master speech toggle. Recent-message history is kept in memory.");
         Checkbox("Speak captured messages", config.AutoSpeak, v => config.AutoSpeak = v);
         if (!AnyChannelCaptured())
-            ImGui.TextColored(new Vector4(1f, 0.8f, 0.2f, 1f), "No chat channels are captured, so real chat is ignored. Open \"Chat channels\" below and tick Capture (and Speak) for the channels you want.");
+            ImGui.TextWrapped("No chat channels are captured, so real chat is ignored. Open \"Chat channels\" below and tick Capture (and Speak) for the channels you want.");
         Checkbox("Include sender name in chat speech", config.IncludeSenderName, v => config.IncludeSenderName = v);
         ImGui.TextWrapped("Automatic translation sends captured messages to the configured service; a local service may forward them.");
         if (ImGui.CollapsingHeader("Chat channels"))
@@ -296,9 +308,9 @@ internal sealed class MainWindow : Window, IDisposable
             foreach (var record in records)
             {
                 ImGui.PushID(record.Id.ToString());
-                ImGui.TextWrapped($"{record.Sender}: {record.Text}");
+                theme.MessageText($"{record.Sender}: {record.Text}");
                 if (!string.IsNullOrEmpty(record.Translation))
-                    ImGui.TextWrapped($"Translation: {record.Translation}");
+                    theme.MessageText($"Translation: {record.Translation}");
                 if (ImGui.Button("Speak"))
                     Speak(record.Text, sender: record.Sender);
                 ImGui.SameLine();
@@ -582,18 +594,17 @@ internal sealed class MainWindow : Window, IDisposable
     private void DrawLibreTranslate()
     {
         ImGui.TextUnformatted("Bundled LibreTranslate");
-        var green = new Vector4(0.2f, 0.85f, 0.3f, 1f);
         if (libre.State == InstallState.Installed)
         {
             var pos = ImGui.GetCursorScreenPos();
             var h = ImGui.GetTextLineHeight();
             var draw = ImGui.GetWindowDrawList();
-            var color = ImGui.ColorConvertFloat4ToU32(green);
+            var color = ImGui.GetColorU32(ImGuiCol.Text);
             draw.AddLine(new Vector2(pos.X + 2, pos.Y + h * 0.55f), new Vector2(pos.X + h * 0.4f, pos.Y + h * 0.85f), color, 3f);
             draw.AddLine(new Vector2(pos.X + h * 0.4f, pos.Y + h * 0.85f), new Vector2(pos.X + h * 0.9f, pos.Y + h * 0.2f), color, 3f);
             ImGui.Dummy(new Vector2(h, h));
             ImGui.SameLine();
-            ImGui.TextColored(green, "LibreTranslate downloaded");
+            ImGui.TextUnformatted("LibreTranslate downloaded");
             ImGui.SameLine();
             if (libre.ServerRunning)
             {
