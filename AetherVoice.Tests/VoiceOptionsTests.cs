@@ -1,5 +1,9 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Text;
+using System.Threading;
 using System.Xml.Linq;
 using Xunit;
 
@@ -79,6 +83,66 @@ public sealed class VoiceOptionsTests
                     command.IndexOf("Language.TextToSpeech", StringComparison.Ordinal));
         Assert.Throws<ArgumentException>(() =>
             VoiceLanguageInstaller.BuildCommand(new VoiceInstallLanguage("Invalid", "ja-JP'; exit 0; '")));
+    }
+
+    [Theory]
+    [InlineData("success", 0)]
+    [InlineData("restart", 2)]
+    [InlineData("missing", 11)]
+    [InlineData("failure", 1)]
+    public void InstallerReportsWindowsOutcomes(string outcome, int expected)
+    {
+        var mock = "function Add-WindowsCapability { param([switch]$Online, [string]$Name) " +
+            $"if ('{outcome}' -eq 'missing') {{ throw [System.Runtime.InteropServices.COMException]::new('Source missing', -2146498529) }}; " +
+            $"if ('{outcome}' -eq 'failure') {{ throw 'Other error' }}; " +
+            $"[pscustomobject]@{{ RestartNeeded = ('{outcome}' -eq 'restart') }} }}; ";
+        var language = VoiceLanguageInstaller.Languages.Single(item => item.Culture == "es-ES");
+        var mutexName = $"Local\\AetherVoice.Tests.{Guid.NewGuid():N}";
+        var script = mock + VoiceLanguageInstaller.BuildCommand(language)
+            .Replace("Local\\AetherVoice.WindowsVoiceInstaller", mutexName);
+        Assert.Equal(expected, RunInstallerScript(script));
+    }
+
+    [Fact]
+    public void InstallerDoesNotStartAnotherWindowsInstallation()
+    {
+        var mutexName = $"Local\\AetherVoice.Tests.{Guid.NewGuid():N}";
+        using var mutex = new Mutex(true, mutexName);
+        try
+        {
+            var language = VoiceLanguageInstaller.Languages.Single(item => item.Culture == "es-ES");
+            var script = "function Add-WindowsCapability { exit 99 }; " +
+                VoiceLanguageInstaller.BuildCommand(language)
+                    .Replace("Local\\AetherVoice.WindowsVoiceInstaller", mutexName);
+            Assert.Equal(12, RunInstallerScript(script));
+        }
+        finally
+        {
+            mutex.ReleaseMutex();
+        }
+    }
+
+    private static int RunInstallerScript(string script)
+    {
+        var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
+            "WindowsPowerShell", "v1.0", "powershell.exe");
+        var info = new ProcessStartInfo(powershell) { UseShellExecute = false, CreateNoWindow = true };
+        info.ArgumentList.Add("-NoProfile");
+        info.ArgumentList.Add("-NonInteractive");
+        info.ArgumentList.Add("-EncodedCommand");
+        info.ArgumentList.Add(Convert.ToBase64String(Encoding.Unicode.GetBytes(script)));
+        using var process = Process.Start(info)!;
+        Assert.True(process.WaitForExit(30000));
+        return process.ExitCode;
+    }
+
+    [Fact]
+    public void MissingWindowsFeaturesAreReportedAsInstallationFailure()
+    {
+        var message = VoiceLanguageInstaller.ResultMessage("Spanish", 11);
+        Assert.Contains("failed", message);
+        Assert.Contains("0x800f081f", message);
+        Assert.Contains("Windows Settings", message);
     }
 
     [Theory]

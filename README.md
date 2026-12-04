@@ -55,6 +55,10 @@ system-wide basic language and text-to-speech features. Availability depends on
 Windows and Windows Update; installation errors are shown in the plugin. Restart
 the game after installation (and Windows first if prompted). This list describes
 enabled speech voices, not all Windows display languages.
+Windows feature installation can use significant system resources; avoid
+installing during gameplay. If Windows reports error `0x800f081f`, it could not
+find the feature files: check Windows Update or try adding the language and its
+text-to-speech feature in Windows Settings under **Time & language**.
 English offers North American (US and Canada) and UK options, and Spanish offers
 Latin American and Spain options, alongside the existing region-neutral choices.
 Regional selections filter Windows voices by their reported region; install a

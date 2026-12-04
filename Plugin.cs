@@ -111,6 +111,7 @@ internal sealed class MainWindow : Window, IDisposable
     private Prompt? npcPrompt;
     private SpeechSynthesizer? speech;
     private VoiceOption[] voices = [];
+    private InstalledVoiceLanguage[] installedVoiceLanguages = [];
     private bool voicesLoaded;
     private int installLanguage;
     private Task<string>? pendingTranslation;
@@ -362,6 +363,7 @@ internal sealed class MainWindow : Window, IDisposable
                 .Select(v => new VoiceOption(v.VoiceInfo.Name,
                     v.VoiceInfo.Culture.Name, v.VoiceInfo.Gender.ToString()))
                 .ToArray();
+            installedVoiceLanguages = VoiceOptions.InstalledLanguages(voices);
             speechStatus = voices.Length == 0 ? "No enabled Windows speech voices were found." : string.Empty;
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or
@@ -369,6 +371,7 @@ internal sealed class MainWindow : Window, IDisposable
         {
             Plugin.Log.Error(ex, "Unable to enumerate Windows speech voices");
             voices = [];
+            installedVoiceLanguages = [];
             speechStatus = $"Unable to list Windows voices: {ex.Message}";
         }
     }
@@ -381,20 +384,18 @@ internal sealed class MainWindow : Window, IDisposable
                 ImGui.TextWrapped(voiceInstaller.Detail);
             return;
         }
-        ImGui.TextWrapped("Install Windows speech features for a language and region. This downloads Windows components, changes system-wide features, and asks for administrator approval.");
-        var names = VoiceLanguageInstaller.Languages.Select(language => language.Name).ToArray();
+        ImGui.TextWrapped("Install Windows speech features for a language and region. This downloads Windows components, changes system-wide features, and asks for administrator approval. Installation may slow down the game; avoid installing during gameplay.");
         ImGui.BeginDisabled(voiceInstaller.Installing);
-        ImGui.Combo("Language to install", ref installLanguage, names, names.Length);
+        ImGui.Combo("Language to install", ref installLanguage, VoiceLanguageInstaller.Names, VoiceLanguageInstaller.Names.Length);
         if (ImGui.Button("Install selected language"))
             voiceInstaller.Start(VoiceLanguageInstaller.Languages[installLanguage]);
         ImGui.EndDisabled();
         if (!string.IsNullOrEmpty(voiceInstaller.Detail))
             ImGui.TextWrapped(voiceInstaller.Detail);
         ImGui.TextWrapped("Installed voice languages available to this game session:");
-        var installed = VoiceOptions.InstalledLanguages(voices);
-        if (installed.Length == 0)
+        if (installedVoiceLanguages.Length == 0)
             ImGui.TextWrapped("No enabled Windows voices available.");
-        foreach (var language in installed)
+        foreach (var language in installedVoiceLanguages)
             ImGui.BulletText($"{language.Name} ({language.Culture}): {language.VoiceCount} voice(s)");
         ImGui.TextWrapped("Restart the game after installing voices to update this list.");
     }
@@ -799,7 +800,6 @@ internal sealed class MainWindow : Window, IDisposable
         speechCancellation?.Cancel();
         speech?.SpeakAsyncCancelAll();
         speech?.Dispose();
-        voiceInstaller.Dispose();
         translator.Dispose();
         libre.Dispose();
         ai.Dispose();
