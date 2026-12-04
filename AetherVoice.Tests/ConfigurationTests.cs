@@ -55,4 +55,5 @@ public sealed class ConfigurationTests
 internal static class Plugin
 {
     internal static IDalamudPluginInterface Interface => throw new InvalidOperationException("Not available in tests.");
+    internal static Dalamud.Plugin.Services.IPluginLog Log => throw new InvalidOperationException("Not available in tests.");
 }

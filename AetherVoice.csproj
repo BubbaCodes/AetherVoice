@@ -1,6 +1,6 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.1.11</Version>
+    <Version>0.1.12</Version>
     <Author>BubbaCodes</Author>
     <Name>AetherVoice</Name>
     <IconUrl>https://raw.githubusercontent.com/BubbaCodes/AetherVoice/main/icon.png</IconUrl>

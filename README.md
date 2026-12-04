@@ -46,8 +46,15 @@ language** for translation results. Each section offers a gender filter and a
 choice of installed Windows voices; **Automatic** picks the first available
 matching voice. Availability depends on the voices installed in Windows, so
 some languages or genders may not have a voice. Install a compatible Windows
-voice, then use **Refresh installed voices**. Selecting an unavailable voice
-shows an error rather than silently switching.
+voice, then restart the game to load newly installed voices. Selecting an
+unavailable voice shows an error rather than silently switching.
+Open **Install and view voice languages** to see the voice languages available
+to the current game session, or select a language and region and click **Install
+selected language**. Windows requests administrator approval and downloads the
+system-wide basic language and text-to-speech features. Availability depends on
+Windows and Windows Update; installation errors are shown in the plugin. Restart
+the game after installation (and Windows first if prompted). This list describes
+enabled speech voices, not all Windows display languages.
 English offers North American (US and Canada) and UK options, and Spanish offers
 Latin American and Spain options, alongside the existing region-neutral choices.
 Regional selections filter Windows voices by their reported region; install a
@@ -65,7 +72,8 @@ LibreTranslate or AI providers must support the requested language themselves.
 Use **Listen to both voices** beside either selector to hear “Welcome to
 Eorzea, Warrior of Light” first in your preferred language and then in the
 translation language. The preview uses local Windows voices and requires a
-matching voice for both selections. With automatic translation on, translations
+matching voice for both selections. Playback errors are shown in the plugin
+window. With automatic translation on, translations
 of messages that are spoken are also read aloud in the translation voice right
 after the original (skipped if the translation is identical). Manual
 **Translate** clicks stay text-only.

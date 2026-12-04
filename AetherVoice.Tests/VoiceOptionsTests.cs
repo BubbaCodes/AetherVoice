@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Xml.Linq;
 using Xunit;
 
 namespace AetherVoice;
@@ -52,6 +53,34 @@ public sealed class VoiceOptionsTests
         Assert.Null(VoiceOptions.Resolve(Voices, "fr", "Any", ""));
     }
 
+    [Fact]
+    public void InstalledLanguagesGroupVoicesByActualCulture()
+    {
+        var installed = VoiceOptions.InstalledLanguages(
+        [
+            new("First", "en-US", "Female"),
+            new("Second", "en-us", "Male"),
+            new("Third", "ja-JP", "Female"),
+        ]);
+        Assert.Equal(2, installed.Length);
+        Assert.Equal(2, Assert.Single(installed, v => v.Culture.Equals("en-US", StringComparison.OrdinalIgnoreCase)).VoiceCount);
+        Assert.Equal(1, Assert.Single(installed, v => v.Culture == "ja-JP").VoiceCount);
+        Assert.Empty(VoiceOptions.InstalledLanguages([]));
+    }
+
+    [Fact]
+    public void InstallerUsesSelectedCultureAndRejectsUnknownInput()
+    {
+        var japanese = VoiceLanguageInstaller.Languages.Single(language => language.Culture == "ja-JP");
+        var command = VoiceLanguageInstaller.BuildCommand(japanese);
+        Assert.Contains("Language.Basic~~~ja-JP~0.0.1.0", command);
+        Assert.Contains("Language.TextToSpeech~~~ja-JP~0.0.1.0", command);
+        Assert.True(command.IndexOf("Language.Basic", StringComparison.Ordinal) <
+                    command.IndexOf("Language.TextToSpeech", StringComparison.Ordinal));
+        Assert.Throws<ArgumentException>(() =>
+            VoiceLanguageInstaller.BuildCommand(new VoiceInstallLanguage("Invalid", "ja-JP'; exit 0; '")));
+    }
+
     [Theory]
     [InlineData("en", "Welcome to Eorzea, Warrior of Light.")]
     [InlineData("en-NA", "Welcome to Eorzea, Warrior of Light.")]
@@ -71,4 +100,39 @@ public sealed class VoiceOptionsTests
     [Fact]
     public void UnsupportedPreviewDoesNotSilentlyUseAnotherLanguage() =>
         Assert.Throws<ArgumentException>(() => VoiceOptions.Preview("xx"));
+
+    [Theory]
+    [InlineData("ja", "Japanese female", "ja-JP", "en", "English female", "en-US")]
+    [InlineData("en", "English female", "en-US", "es-419", "Spanish Mexico", "es-MX")]
+    [InlineData("es-419", "Spanish Mexico", "es-MX", "es-ES", "Spanish Spain", "es-ES")]
+    public void PreviewPromptsUseEachSelectedVoicesCultureAndName(
+        string preferredLanguage, string preferredName, string preferredCulture,
+        string targetLanguage, string targetName, string targetCulture)
+    {
+        var preferred = Voices.Single(v => v.Name == preferredName);
+        var target = Voices.Single(v => v.Name == targetName);
+        var prompts = VoiceOptions.PreviewPrompts(preferred, preferredLanguage, target, targetLanguage);
+
+        AssertPrompt(prompts.Preferred.ToXml(), preferredCulture, preferredName, VoiceOptions.Preview(preferredLanguage));
+        AssertPrompt(prompts.Target.ToXml(), targetCulture, targetName, VoiceOptions.Preview(targetLanguage));
+    }
+
+    [Fact]
+    public void SpeechPromptUsesSelectedVoicesCultureAndName()
+    {
+        var prompt = VoiceOptions.CreatePrompt(Voices.Single(v => v.Name == "Japanese female"));
+        SpeechText.AppendWithNames(prompt, "Cid", "ja");
+        prompt.EndVoice();
+        AssertPrompt(prompt.ToXml(), "ja-JP", "Japanese female", "Cid");
+    }
+
+    private static void AssertPrompt(string markup, string culture, string voiceName, string text)
+    {
+        var root = XDocument.Parse(markup).Root!;
+        Assert.Equal(culture, root.Attribute(XNamespace.Xml + "lang")?.Value);
+        var voice = Assert.Single(root.Elements());
+        Assert.Equal("voice", voice.Name.LocalName);
+        Assert.Equal(voiceName, voice.Attribute("name")?.Value);
+        Assert.Equal(text, voice.Value);
+    }
 }

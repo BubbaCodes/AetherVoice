@@ -1,14 +1,24 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Speech.Synthesis;
 
 namespace AetherVoice;
 
 internal sealed record VoiceOption(string Name, string Language, string Gender);
+internal sealed record InstalledVoiceLanguage(string Name, string Culture, int VoiceCount);
 
 internal static class VoiceOptions
 {
     public static readonly string[] Genders = ["Any", "Female", "Male", "Neutral", "NotSet"];
+
+    public static InstalledVoiceLanguage[] InstalledLanguages(IEnumerable<VoiceOption> voices) =>
+        voices.GroupBy(v => v.Language, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new InstalledVoiceLanguage(
+                CultureInfo.GetCultureInfo(group.Key).DisplayName, group.Key, group.Count()))
+            .OrderBy(language => language.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
 
     public static VoiceOption[] Matching(IEnumerable<VoiceOption> voices, string language, string gender) =>
         voices.Where(v => MatchesLanguage(v.Language, language) &&
@@ -45,6 +55,25 @@ internal static class VoiceOptions
         var matches = Matching(voices, language, gender);
         return string.IsNullOrEmpty(name) ? matches.FirstOrDefault() :
             matches.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.Ordinal));
+    }
+
+    public static PromptBuilder CreatePrompt(VoiceOption voice)
+    {
+        var prompt = new PromptBuilder(CultureInfo.GetCultureInfo(voice.Language));
+        prompt.StartVoice(voice.Name);
+        return prompt;
+    }
+
+    public static (PromptBuilder Preferred, PromptBuilder Target) PreviewPrompts(
+        VoiceOption preferred, string preferredLanguage, VoiceOption target, string targetLanguage)
+    {
+        var preferredPrompt = CreatePrompt(preferred);
+        preferredPrompt.AppendText(Preview(preferredLanguage));
+        preferredPrompt.EndVoice();
+        var targetPrompt = CreatePrompt(target);
+        targetPrompt.AppendText(Preview(targetLanguage));
+        targetPrompt.EndVoice();
+        return (preferredPrompt, targetPrompt);
     }
 
     public static string Preview(string language) => Languages.Find(language)?.BaseCode switch

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -97,6 +98,7 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly TranslationService translator = new();
     private readonly AiService ai;
     private readonly LibreTranslateInstaller libre = new(System.IO.Path.Combine(Plugin.Interface.GetPluginConfigDirectory(), "LibreTranslate"));
+    private readonly VoiceLanguageInstaller voiceInstaller = new();
     private readonly LocalTranslationStartup localTranslationStartup = new();
     private readonly CancellationTokenSource cancellation = new();
     private readonly NpcDialogueTracker npcDialogue = new();
@@ -105,10 +107,12 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly GameTheme theme;
     private long npcSpokenAt;
     private readonly Queue<(string Text, string? Sender)> queuedChat = new();
+    private readonly ConcurrentQueue<Exception> speechErrors = new();
     private Prompt? npcPrompt;
     private SpeechSynthesizer? speech;
     private VoiceOption[] voices = [];
     private bool voicesLoaded;
+    private int installLanguage;
     private Task<string>? pendingTranslation;
     private Task<string>? pendingSpeech;
     private CancellationTokenSource? speechCancellation;
@@ -228,6 +232,7 @@ internal sealed class MainWindow : Window, IDisposable
         if (ImGui.Button("Refresh installed voices"))
             RefreshVoices();
         ImGui.TextWrapped("Voices and gender choices depend on installed Windows speech voices.");
+        DrawVoiceLanguages();
         ImGui.Separator();
         ImGui.TextUnformatted("Preferred spoken language");
         var speechLanguage = Languages.IndexOf(config.SpeechLanguage);
@@ -348,7 +353,11 @@ internal sealed class MainWindow : Window, IDisposable
         voicesLoaded = true;
         try
         {
-            speech ??= new SpeechSynthesizer();
+            if (speech == null)
+            {
+                speech = new SpeechSynthesizer();
+                speech.SpeakCompleted += OnSpeakCompleted;
+            }
             voices = speech.GetInstalledVoices().Where(v => v.Enabled)
                 .Select(v => new VoiceOption(v.VoiceInfo.Name,
                     v.VoiceInfo.Culture.Name, v.VoiceInfo.Gender.ToString()))
@@ -362,6 +371,32 @@ internal sealed class MainWindow : Window, IDisposable
             voices = [];
             speechStatus = $"Unable to list Windows voices: {ex.Message}";
         }
+    }
+
+    private void DrawVoiceLanguages()
+    {
+        if (!ImGui.CollapsingHeader("Install and view voice languages"))
+        {
+            if (!string.IsNullOrEmpty(voiceInstaller.Detail))
+                ImGui.TextWrapped(voiceInstaller.Detail);
+            return;
+        }
+        ImGui.TextWrapped("Install Windows speech features for a language and region. This downloads Windows components, changes system-wide features, and asks for administrator approval.");
+        var names = VoiceLanguageInstaller.Languages.Select(language => language.Name).ToArray();
+        ImGui.BeginDisabled(voiceInstaller.Installing);
+        ImGui.Combo("Language to install", ref installLanguage, names, names.Length);
+        if (ImGui.Button("Install selected language"))
+            voiceInstaller.Start(VoiceLanguageInstaller.Languages[installLanguage]);
+        ImGui.EndDisabled();
+        if (!string.IsNullOrEmpty(voiceInstaller.Detail))
+            ImGui.TextWrapped(voiceInstaller.Detail);
+        ImGui.TextWrapped("Installed voice languages available to this game session:");
+        var installed = VoiceOptions.InstalledLanguages(voices);
+        if (installed.Length == 0)
+            ImGui.TextWrapped("No enabled Windows voices available.");
+        foreach (var language in installed)
+            ImGui.BulletText($"{language.Name} ({language.Culture}): {language.VoiceCount} voice(s)");
+        ImGui.TextWrapped("Restart the game after installing voices to update this list.");
     }
 
     private void VoiceSelector(string label, string language, string gender, string name, Action<string, string> update)
@@ -409,16 +444,12 @@ internal sealed class MainWindow : Window, IDisposable
                 speechStatus = "Install or select available voices for both languages before previewing.";
                 return;
             }
-            var prompt = new PromptBuilder();
-            prompt.StartVoice(preferred.Name);
-            prompt.AppendText(VoiceOptions.Preview(config.SpeechLanguage));
-            prompt.EndVoice();
-            prompt.StartVoice(target.Name);
-            prompt.AppendText(VoiceOptions.Preview(config.TargetLanguage));
-            prompt.EndVoice();
+            var (preferredPrompt, targetPrompt) = VoiceOptions.PreviewPrompts(
+                preferred, config.SpeechLanguage, target, config.TargetLanguage);
             speechCancellation?.Cancel();
             speech.SpeakAsyncCancelAll();
-            speech.SpeakAsync(prompt);
+            speech.SpeakAsync(preferredPrompt);
+            speech.SpeakAsync(targetPrompt);
             activeNpcSpeech = false;
             speechStatus = "Playing preferred-language and translation-language previews.";
         }
@@ -540,8 +571,7 @@ internal sealed class MainWindow : Window, IDisposable
                 return;
             }
             // A prompt-level voice keeps the original message's queued speech intact.
-            var prompt = new PromptBuilder();
-            prompt.StartVoice(voice.Name);
+            var prompt = VoiceOptions.CreatePrompt(voice);
             SpeechText.AppendWithNames(prompt,
                 SpeechText.ForChat(record.Translation, record.Sender, config.IncludeSenderName), config.TargetLanguage);
             prompt.EndVoice();
@@ -572,8 +602,7 @@ internal sealed class MainWindow : Window, IDisposable
                 speech.SpeakAsyncCancel(npcPrompt);
             var spokenText = config.ExpandGamingTerms && Languages.IsEnglish(config.SpeechLanguage)
                 ? GamingLexicon.ForSpeech(text) : text;
-            var prompt = new PromptBuilder();
-            prompt.StartVoice(voice.Name);
+            var prompt = VoiceOptions.CreatePrompt(voice);
             SpeechText.AppendWithNames(prompt,
                 SpeechText.ForChat(spokenText, npc ? null : sender, config.IncludeSenderName), config.SpeechLanguage);
             prompt.EndVoice();
@@ -677,6 +706,12 @@ internal sealed class MainWindow : Window, IDisposable
 
     public void UpdateRequests()
     {
+        voiceInstaller.Update();
+        while (speechErrors.TryDequeue(out var error))
+        {
+            Plugin.Log.Error(error, "Windows speech playback failed");
+            speechStatus = $"Speech playback failed: {error.Message}";
+        }
         libre.UpdateServer();
         if (localTranslationStartup.ShouldStart(libre.State == InstallState.Installed,
                 config.UseAiTranslation, config.TranslationEndpoint) && !libre.ServerRunning)
@@ -684,6 +719,12 @@ internal sealed class MainWindow : Window, IDisposable
         RecordPruning.Prune(records, r => r.Received, DateTime.UtcNow);
         CompleteTranslation();
         CompleteSpeech();
+    }
+
+    private void OnSpeakCompleted(object? sender, SpeakCompletedEventArgs e)
+    {
+        if (!e.Cancelled && e.Error != null)
+            speechErrors.Enqueue(e.Error);
     }
 
     private void CompleteTranslation()
@@ -758,6 +799,7 @@ internal sealed class MainWindow : Window, IDisposable
         speechCancellation?.Cancel();
         speech?.SpeakAsyncCancelAll();
         speech?.Dispose();
+        voiceInstaller.Dispose();
         translator.Dispose();
         libre.Dispose();
         ai.Dispose();
