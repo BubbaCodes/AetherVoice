@@ -1,8 +1,9 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.1.10</Version>
+    <Version>0.1.11</Version>
     <Author>BubbaCodes</Author>
     <Name>AetherVoice</Name>
+    <IconUrl>https://raw.githubusercontent.com/BubbaCodes/AetherVoice/main/icon.png</IconUrl>
     <Punchline>Local chat speech and opt-in translation for Eorzea.</Punchline>
     <Description>Read selected chat aloud and translate messages with a configured service.</Description>
     <Tags>accessibility;tts;translation</Tags>
