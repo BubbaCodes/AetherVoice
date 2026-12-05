@@ -227,7 +227,7 @@ internal sealed class MainWindow : Window, IDisposable
         ImGui.TextWrapped(voiceDetector.Available
             ? "Voice-line detection is active. A voiced line is skipped, and speech already started is stopped when the game's voice plays. Non-voiced lines start about half a second late so this can be checked."
             : "Voice-line detection is unavailable (the game's sound functions were not found, often after a game patch), so NPC lines may be spoken over voice acting.");
-        Checkbox("Expand common gaming abbreviations and emoticons for English speech", config.ExpandGamingTerms, v => config.ExpandGamingTerms = v);
+        Checkbox("Expand common abbreviations and emoticons for English speech", config.ExpandGamingTerms, v => config.ExpandGamingTerms = v);
         if (!voicesLoaded)
             RefreshVoices();
         if (ImGui.Button("Refresh installed voices"))

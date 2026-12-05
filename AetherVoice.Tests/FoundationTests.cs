@@ -18,6 +18,41 @@ public sealed class FoundationTests
     }
 
     [Theory]
+    [InlineData("TY", "thank you")]
+    [InlineData("yw", "you're welcome")]
+    [InlineData("np", "no problem")]
+    [InlineData("thx", "thanks")]
+    [InlineData("pls", "please")]
+    [InlineData("plz", "please")]
+    [InlineData("btw", "by the way")]
+    [InlineData("fyi", "for your information")]
+    [InlineData("omg", "oh my gosh")]
+    [InlineData("lol", "laughing out loud")]
+    [InlineData("idk", "I don't know")]
+    [InlineData("imo", "in my opinion")]
+    [InlineData("tbh", "to be honest")]
+    [InlineData("rn", "right now")]
+    [InlineData("omw", "on my way")]
+    [InlineData("nvm", "never mind")]
+    [InlineData("ttyl", "talk to you later")]
+    [InlineData("lmk", "let me know")]
+    [InlineData("ngl", "not gonna lie")]
+    [InlineData("idc", "I don't care")]
+    [InlineData("ofc", "of course")]
+    [InlineData("fwiw", "for what it's worth")]
+    [InlineData("tysm", "thank you so much")]
+    public void ExpandsCommonTextingAbbreviations(string abbreviation, string spoken) =>
+        Assert.Equal(spoken, GamingLexicon.ForSpeech(abbreviation));
+
+    [Fact]
+    public void ExpandsAbbreviationsWithoutReplacingPartsOfWords()
+    {
+        const string text = "party unknown typhoon";
+        Assert.Equal(text, GamingLexicon.ForSpeech(text));
+        Assert.Equal("thank you, you're welcome!", GamingLexicon.ForSpeech("TY, YW!"));
+    }
+
+    [Theory]
     [InlineData(":)", "smile")]
     [InlineData(":-)", "smile")]
     [InlineData(":D", "grin")]

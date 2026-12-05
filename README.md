@@ -31,7 +31,7 @@ Game theme changes take effect when the game applies them, normally after login.
   remain in memory only. When 50 are stored, or the oldest is over 30 minutes
   old, the oldest 20 are cleared automatically; they can also be cleared manually.
 - Speak a message on demand or automatically using an installed Windows voice.
-  English speech can expand a small set of common gaming abbreviations.
+  English speech can expand common gaming and texting abbreviations.
 - Translate a selected message or use automatic translation, using either
   LibreTranslate or an OpenAI-compatible chat-completions API.
   Choose English, Japanese, Korean, French, German, Spanish, Chinese, or Portuguese as
@@ -220,14 +220,15 @@ use context and preserve uncertain terms. It covers AoE (area of effect), AFK
 (away from keyboard), BRB (be right back), GG (good game), PF (Party Finder),
 DF (Duty Finder), LB (Limit Break), GCD and oGCD, DoT and HoT, MT and OT, DPS,
 wipe, prog, pull, and mechanics. DPS and other terms can have multiple meanings;
-the model is asked not to guess. A separate local speech rule expands BRB, GG,
-AFK, AoE, and common standalone emoticons for English speech when enabled; it
-is not applied to translations.
+the model is asked not to guess. A separate local speech rule expands gaming
+and texting abbreviations such as BRB, GG, AFK, AoE, TY (thank you), YW (you're
+welcome), NP, LOL, and TTYL, plus common standalone emoticons, for English
+speech when enabled; it is not applied to translations.
 
 The AI glossary also identifies common FFXIV character names and chat emoticons
-while preserving ambiguous words in context. Local English speech describes
-common standalone emoticons when **Expand common gaming abbreviations and
-emoticons for English speech** is enabled. English
+while preserving ambiguous words in context. Local English speech expands
+common abbreviations and describes common standalone emoticons when **Expand
+common abbreviations and emoticons for English speech** is enabled. English
 speech uses an explicit pronunciation for the name **Cid** (like "Sid"),
 including in sender names and translated speech; other capitalization such as
 the acronym `CID` is left unchanged. This pronunciation does not depend on the
